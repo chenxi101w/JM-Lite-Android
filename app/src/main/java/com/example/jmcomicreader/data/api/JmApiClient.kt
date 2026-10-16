@@ -72,13 +72,13 @@ internal object JmApiClient {
         val params = LinkedHashMap<String, String>()
         params["search_query"] = keyword
         params["page"] = page.toString()
-        // v1.28.0：排序参数。JM 的 /search 支持 order=（mr 最新 / mv 最多观看 …）。
-        // ⚠️ 除 mr 外的取值**尚未在真机逐个验证**（原实现直接把非 mr 一律挡在门外）。
-        // 这里只在非默认值时带上，并由 BookLibrary 做「拿不到结果就回落 mr」的兜底 ——
-        // 即使接口不认这个枚举，用户也只会看到默认排序，而不是空列表。
-        if (order != "mr") params["order"] = order
-        // v1.28.1：月/周排名 = order=mv + time=m/w（参考 CategoryGroups.kt 注释）
-        if (time != "a") params["time"] = time
+        // v1.29.0：排序参数名修正为 `o=` / `t=`。
+        // ⚠️ v1.28.1 及之前发的是 `order=` / `time=` —— jmcomic 移动端实现（参考实现同协议）
+        // 实际用 `o`（排序）与 `t`（时间），旧参数名会被服务端静默忽略 → 排序一直不生效。
+        // 枚举：o= mr 最新 / tf 最多喜欢 / mv 总排名；t= a 全部 / w 周 / m 月（配合 mv）。
+        // 仍由 BookLibrary 做「拿不到结果就回落 mr」的兜底。
+        if (order != "mr") params["o"] = order
+        if (time != "a") params["t"] = time
         val json = request(
             path = "search",
             params = params
@@ -109,6 +109,44 @@ internal object JmApiClient {
     suspend fun searchTotal(keyword: String): Int? =
         request("search", mapOf("search_query" to keyword, "page" to "1"))
             ?.optInt("total")
+
+    /**
+     * 分类筛选（v1.29.0）—— 分类页数据源。
+     *
+     * 对齐 jmcomic 移动端实现（与参考实现同协议）：
+     *   GET /categories/filter?page=<n>&order=&c=<category>&o=<order[ _time]>
+     *  - `order` 参数恒为空字符串（jmcomic 原样发送，已 PC 实测）；
+     *  - `o` 在 time != "a" 时拼复合值：`mv_m`（月排名）/ `mv_w`（周排名），否则就是 order 本身；
+     *  - 枚举：category= doujin / single / short / hanman / meiman / another / 3D（**其它 slug
+     *    服务端会静默回退成「全部」**，来源参考源码注释，别自造值）；order= mr / tf / mv。
+     * 响应与 /search 同构（content 数组 + total），复用 [toBook] 解析。
+     *
+     * @return 命中结果（可能为空列表）；**接口不可用时返回 null**，与 [search] 语义一致。
+     */
+    suspend fun categoriesFilter(
+        category: String,
+        page: Int = 1,
+        order: String = "mv",
+        time: String = "a",
+    ): List<Book>? {
+        val o = if (time != "a") "${order}_$time" else order
+        val json = request(
+            path = "categories/filter",
+            params = mapOf(
+                "page" to page.toString(),
+                "order" to "",          // jmcomic 原样发送的空参数
+                "c" to category,
+                "o" to o,
+            )
+        ) ?: return null
+        val arr = json.optJSONArray("content") ?: return emptyList()
+        val books = ArrayList<Book>(arr.length())
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            toBook(item)?.let { books += it }
+        }
+        return books
+    }
 
     // ── 内部实现 ────────────────────────────────────────────────
 

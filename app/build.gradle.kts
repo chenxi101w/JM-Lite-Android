@@ -138,27 +138,9 @@ tasks.register("testClasses") {
 }
 
 // ============================================================================
-// v1.0.0：编译产物自动拷贝到共享 APK 目录（WiFi 传输工具下发用）。
-// v1.1.2 修正：输出目录原为 `D:/code/Android/AI-Android/apk`（旧路径，非本机常用位置），
-// 且 `.apply { mkdirs() }` 写在配置阶段 —— 于是**每次 Gradle 配置都会重建那个目录**，
-// 让 `D:\code\Android` 反复凭空出现。现改为项目内共享 apk 目录，并去掉配置期副作用
-// （Copy 任务会在执行时按需创建目标目录）。
-// 输出：D:\code\CODE\AI-Android\apk\JM_vX.Y.Z_debug.apk
+// v1.28.1 起：**去掉「编译后自动拷贝到共享 apk 目录」**。
+// 原因：共享目录 `D://code//CODE//AI-Android//apk//` 已废弃并删除；
+//       自动拷贝会在每次构建时把它重新创建出来，属于多余副作用。
+// 现在 APK 只留在标准位置：`app/build/outputs/apk/debug/app-debug.apk`。
+// 需要分享时手工拷出即可（不再有约定目录）。
 // ============================================================================
-val apkOutDir = File("D:/code/CODE/AI-Android/apk")
-val apkOutName = "JM_v${android.defaultConfig.versionName}_debug.apk"
-val debugApk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
-tasks.register<Copy>("copyApkToD") {
-    dependsOn("assembleDebug")
-    from(debugApk)
-    into(apkOutDir)
-    rename { apkOutName }
-    doLast { println("APK copied to " + apkOutDir.absolutePath + "/" + apkOutName) }
-}
-
-// assembleDebug/assembleRelease 完成后自动出包到共享 apk 目录
-// （全局约定：分享 APK 统一放 D:\code\CODE\AI-Android\apk\；用惰性 matching——
-//   AGP 延迟注册任务，配置期 tasks.named 会报 not found）
-listOf("assembleDebug", "assembleRelease").forEach { n ->
-    tasks.matching { it.name == n }.configureEach { finalizedBy("copyApkToD") }
-}

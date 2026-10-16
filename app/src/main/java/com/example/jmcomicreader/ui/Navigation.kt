@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.ui
+package com.example.jmreader.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -135,7 +135,7 @@ fun AppNavHost(factory: JmViewModelFactory, startRoute: String = Routes.SEARCH) 
         startDestination = startRoute.takeIf { it.isNotBlank() } ?: Routes.SEARCH,
         // v1.24.0：默认改成**淡入淡出**。原来默认就是横滑（层级下钻那套），
         // 结果连「详情 → 搜索结果」「点 Tab」这种平级跳转也横滑 —— 用户反馈
-        //「切哪个都是左翻页」。按 M3 选型（见 Knowledge Base/Animation/03）：
+        //「切哪个都是左翻页」。按 M3 选型（见 AI-Documents/Knowledge/Animation/03）：
         // **横滑只用于层级下钻**，平级关系用 fade through。真正需要横滑的
         // 详情页在下面单独覆盖。
         enterTransition = {

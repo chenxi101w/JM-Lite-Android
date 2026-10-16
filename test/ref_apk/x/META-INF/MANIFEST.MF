@@ -1,0 +1,367 @@
+Manifest-Version: 1.0
+
+Name: AndroidManifest.xml
+SHA-256-Digest: 0wNWT+lrASPVS/Z2mSxBWfbhHXSYzH/Kwib/x9+lv6U=
+
+Name: META-INF/androidx/annotation/annotation/LICENSE.txt
+SHA-256-Digest: gJ+h7SFFD1mCfR6a7HILvEtodDT6Iig8bLXdgqR6ucA=
+
+Name: META-INF/androidx/collection/collection-ktx/LICENSE.txt
+SHA-256-Digest: gJ+h7SFFD1mCfR6a7HILvEtodDT6Iig8bLXdgqR6ucA=
+
+Name: META-INF/androidx/collection/collection/LICENSE.txt
+SHA-256-Digest: gJ+h7SFFD1mCfR6a7HILvEtodDT6Iig8bLXdgqR6ucA=
+
+Name: META-INF/androidx/lifecycle/lifecycle-common-java8/LICENSE.txt
+SHA-256-Digest: gJ+h7SFFD1mCfR6a7HILvEtodDT6Iig8bLXdgqR6ucA=
+
+Name: META-INF/androidx/lifecycle/lifecycle-common/LICENSE.txt
+SHA-256-Digest: gJ+h7SFFD1mCfR6a7HILvEtodDT6Iig8bLXdgqR6ucA=
+
+Name: META-INF/com/android/build/gradle/app-metadata.properties
+SHA-256-Digest: fc8TDUh0Jw5FDexQZJMEwPVvjIZuK9ACUwqmZBPYjC0=
+
+Name: META-INF/services/y3.y
+SHA-256-Digest: a3HAiNiWSmvdxj6OG4g7Bs9+3Pliyq5nDkzojm1ejX0=
+
+Name: META-INF/services/z3.a
+SHA-256-Digest: 2CM3afwuwCWz5xDYumKLqYx9tmV0HVH7IJkHqh1EbiQ=
+
+Name: META-INF/version-control-info.textproto
+SHA-256-Digest: pFBk9VABDT4ha2krXajmuUpjWQu6Nc0XzH1hHo5akG0=
+
+Name: META-INF/versions/9/OSGI-INF/MANIFEST.MF
+SHA-256-Digest: qETWKwKp7v2dES50/WYIQ9kc2LgdzmzmCp6rpgX6k5w=
+
+Name: assets/about_model.html
+SHA-256-Digest: nV8cFLYVpIXeI/1sAjJLus1RZ1s/wgObwotZJ1XjYeg=
+
+Name: assets/chaquopy/app.imy
+SHA-256-Digest: a3PC0guLVlI8ZEwg5J1WW+Uz9CHGfE2tlrYLEm55QHU=
+
+Name: assets/chaquopy/bootstrap-native/arm64-v8a/_bz2.cpython-313-aarc
+ h64-linux-android.so
+SHA-256-Digest: hDlpPEWQq06WLBvsi69xXHejJbrzUj5wxmCbHFIW+2Q=
+
+Name: assets/chaquopy/bootstrap-native/arm64-v8a/_ctypes.cpython-313-a
+ arch64-linux-android.so
+SHA-256-Digest: gOQwMVtf+5wsaeUFMtIHgiyF6HZjEH3hiHDGocTEP+o=
+
+Name: assets/chaquopy/bootstrap-native/arm64-v8a/_datetime.cpython-313
+ -aarch64-linux-android.so
+SHA-256-Digest: oA43JtpZmP3NwMFm5NxM0CcoeP/im770fftfzcBXFNg=
+
+Name: assets/chaquopy/bootstrap-native/arm64-v8a/_lzma.cpython-313-aar
+ ch64-linux-android.so
+SHA-256-Digest: N+ubm1hsnrMcwb30HyWd4xtigKf10N8vfXnyUfIXDvo=
+
+Name: assets/chaquopy/bootstrap-native/arm64-v8a/_opcode.cpython-313-a
+ arch64-linux-android.so
+SHA-256-Digest: PU0TnvAkoRbmzIfzNW2lsS0/h0khVNXaEEs1i5pYk2c=
+
+Name: assets/chaquopy/bootstrap-native/arm64-v8a/_random.cpython-313-a
+ arch64-linux-android.so
+SHA-256-Digest: gflEDb8kpUz8XChMupG74xqnxpWqbh2axNXGxQgzvDs=
+
+Name: assets/chaquopy/bootstrap-native/arm64-v8a/_struct.cpython-313-a
+ arch64-linux-android.so
+SHA-256-Digest: MPV9iztt7YHEmNRVwl8JFFJx9y0WYlYJH/GMgamQBE8=
+
+Name: assets/chaquopy/bootstrap-native/arm64-v8a/binascii.cpython-313-
+ aarch64-linux-android.so
+SHA-256-Digest: dP7JoTOOf37h2tV7rNKpY944uiflGCyKgiUUu+U5Gpk=
+
+Name: assets/chaquopy/bootstrap-native/arm64-v8a/java/chaquopy.so
+SHA-256-Digest: JP3s5G9E1aADcZEjXTP3ANZc1nYXQrdH3XWUxbwJJK0=
+
+Name: assets/chaquopy/bootstrap-native/arm64-v8a/math.cpython-313-aarc
+ h64-linux-android.so
+SHA-256-Digest: 8ZeFGHOXZAII/ic9lp1usUcD+bozd9+nCZBri6tXkkI=
+
+Name: assets/chaquopy/bootstrap-native/arm64-v8a/mmap.cpython-313-aarc
+ h64-linux-android.so
+SHA-256-Digest: CJQI5RW/Iy1pSiZ6xWw3+ZsCJfR56L4TgkjuzNFJGs0=
+
+Name: assets/chaquopy/bootstrap-native/arm64-v8a/zlib.cpython-313-aarc
+ h64-linux-android.so
+SHA-256-Digest: K/zOP/nOECNzfjMevr0UxUgHZkDM/eswmLNFQxK3lUs=
+
+Name: assets/chaquopy/bootstrap.imy
+SHA-256-Digest: KMMDVrEjq46jDJFUOiE5EeAcPzRcyLqHVHKtPswb+Q4=
+
+Name: assets/chaquopy/build.json
+SHA-256-Digest: GScN5b9Xk553hVX4KB3Ho6WVGeuoHMcGeUYhjkd9CJc=
+
+Name: assets/chaquopy/cacert.pem
+SHA-256-Digest: kQLmo2RKBxumzb1KU2mPKRxKZLGEUKCLwEZUi221zIs=
+
+Name: assets/chaquopy/requirements-arm64-v8a.imy
+SHA-256-Digest: hznHbmgfkAkjuQDJ3w73XPQh05yrtUZQxLmtGbanbYU=
+
+Name: assets/chaquopy/requirements-common.imy
+SHA-256-Digest: Bn3iz+xDyrgwnbTqjQ+s3/rlBtwctzx6WooBMTCUW4M=
+
+Name: assets/chaquopy/stdlib-arm64-v8a.imy
+SHA-256-Digest: IeJcCBj4qPYRliglXYw9TbeRohIRpp3U9YFLBZP2Iws=
+
+Name: assets/chaquopy/stdlib-common.imy
+SHA-256-Digest: 1XZZU9Btw0EsKSXSEfGIaD4ceTbMqYWjCRtBgwUfBYc=
+
+Name: assets/dexopt/baseline.prof
+SHA-256-Digest: EfJYmoGPNXuMwU+HvC/HzTqOB0QAe49UKYP2pgsH56E=
+
+Name: assets/dexopt/baseline.profm
+SHA-256-Digest: l10n9nR6M899xa1LQfFFNQVkUatkcUPalaKvPeuzbT4=
+
+Name: assets/model-viewer.min.js
+SHA-256-Digest: IkiWu85M9s2eQqntCaO+wUvNXn/UoHY4A5d7+FwxGA4=
+
+Name: assets/models/JM.glb
+SHA-256-Digest: //YuYMKS9NkCcZUtYyMdvo/kPtHUMnAh6PUD33MNReQ=
+
+Name: assets/random_discover.html
+SHA-256-Digest: e/uW6gRV7Lh3VUTTwfC/lvDRa6MZOLfO/OuzSQms/sg=
+
+Name: assets/share_card.html
+SHA-256-Digest: yppOygQsGRmU8RLEVpcUFhM+hQydrxHV+MxQ911F9cc=
+
+Name: classes.dex
+SHA-256-Digest: Jan5ScGgpTpqhQversk0Svv/7R3E5XBxBRfbosCAjXg=
+
+Name: lib/arm64-v8a/libandroidx.graphics.path.so
+SHA-256-Digest: Qemnk8Q6D0/dsZ4z80a6zkZPMPiIunuer5YpTqEVv7Y=
+
+Name: lib/arm64-v8a/libc++_shared-d523468d.so
+SHA-256-Digest: 3sftt6wVxPpakXDi6d2qHPjg+rUoHBlAzd7njWc4DpE=
+
+Name: lib/arm64-v8a/libchaquopy_java.so
+SHA-256-Digest: qDvED9nyPZIrgx4xeU3nJmNyp2nvYWUsnBAQTX/X2rE=
+
+Name: lib/arm64-v8a/libcrypto_chaquopy.so
+SHA-256-Digest: dmwXRLMtpiTKeNOZaAa0NjHygiJXa6gLtWiOXDBB8L4=
+
+Name: lib/arm64-v8a/libcrypto_python.so
+SHA-256-Digest: xsMbkoxIDnfKhfnjQobKki1sVv15Vns01EK7zGgX0Q4=
+
+Name: lib/arm64-v8a/libmoduleruntimejni.so
+SHA-256-Digest: uzDmjn9IO1U6Bn4bQLnitqDyYPoDgicLFgeUwV+ZOSg=
+
+Name: lib/arm64-v8a/libpython3.13.so
+SHA-256-Digest: U3azXEWJ6zcXIeQoKZeHrgsSWE8bEj5LwjnPIIKtZuI=
+
+Name: lib/arm64-v8a/libsqlite3_chaquopy.so
+SHA-256-Digest: HjSNzu+cRnVOa+FPKljm00RBr7A5dLNvoHEPjuUOvy0=
+
+Name: lib/arm64-v8a/libsqlite3_python.so
+SHA-256-Digest: aw8AEv//ldJCDoj9Qg0NZdxNY9lDwQEVZ5ePYgPRGN0=
+
+Name: lib/arm64-v8a/libssl_chaquopy.so
+SHA-256-Digest: Ak16dpbniUQ2QmRd81kpmUqopKPLTUay/nQV1k+aIoI=
+
+Name: lib/arm64-v8a/libssl_python.so
+SHA-256-Digest: YLCD3nbhhLGbuDDoD59rFV9tuH4wkBjQB9tkOdtFFF4=
+
+Name: lib/arm64-v8a/libxray.so
+SHA-256-Digest: /O8QIjaMUdyi07Y7+RF674HWpyDj/mdR3Uqw/B6l6TI=
+
+Name: okhttp3/internal/publicsuffix/NOTICE
+SHA-256-Digest: ipxY+97V6jR0MV5KmCTKixSGCYoaA+iX4LGUGdXhh2o=
+
+Name: okhttp3/internal/publicsuffix/publicsuffixes.gz
+SHA-256-Digest: mvQ+mZXsdJ56MO7E5ah3cNfiAnhHCEoHzKggYO/wx5E=
+
+Name: res/color/vector_tint_color.xml
+SHA-256-Digest: yFfmYT6uG6TQcc6J/rMzxxgMOtiXFV+cKGEqzpKl5q0=
+
+Name: res/color/vector_tint_theme_color.xml
+SHA-256-Digest: IxzzzG95tjSwom6WabM6o9jXe7TtC2LIhjHx4SEJkss=
+
+Name: res/drawable-hdpi/notification_bg_low_normal.9.png
+SHA-256-Digest: IfC1UoC+ELGHzv+O3vSlpwR2g+bp/PR95BCqODn0EJQ=
+
+Name: res/drawable-hdpi/notification_bg_low_pressed.9.png
+SHA-256-Digest: Qq7gsDiD6U315UM0ijl9EwLBuCIYlYcag7gYmfWpZHs=
+
+Name: res/drawable-hdpi/notification_bg_normal.9.png
+SHA-256-Digest: DGMox7JCBXCn7DizvrO6yaKdiVrBq3I5MVq6cmZBhZM=
+
+Name: res/drawable-hdpi/notification_bg_normal_pressed.9.png
+SHA-256-Digest: GLMo2AF+Z31arT29ZrrjVrXKyXjG8GcJOOpkjlHQ62Y=
+
+Name: res/drawable-hdpi/notification_oversize_large_icon_bg.png
+SHA-256-Digest: qgAIjQ2f2XvZLtn/0ptUu2mkiphKpzRIzlU/udgSvkE=
+
+Name: res/drawable-hdpi/notify_panel_notification_icon_bg.png
+SHA-256-Digest: hDDsAD4APz8roveNSP0VDiVAdmflMOguh6fUhBwP1nY=
+
+Name: res/drawable-mdpi/notification_bg_low_normal.9.png
+SHA-256-Digest: L3+9oLpuU+mkfi/A4k4yxEfGE6WAjC1ihdxlHoOgetc=
+
+Name: res/drawable-mdpi/notification_bg_low_pressed.9.png
+SHA-256-Digest: 4Xdh7SgO3ZPXFBvVBLcPnp4VqGUiiNnmMzv0zpZO+EQ=
+
+Name: res/drawable-mdpi/notification_bg_normal.9.png
+SHA-256-Digest: qGdqF5OsgxD/sSmGIy32bfCS0pwkKu7cK3NVbAENONw=
+
+Name: res/drawable-mdpi/notification_bg_normal_pressed.9.png
+SHA-256-Digest: mcFNaFW4viltWAF9N1G43IScR7bR2Aq2FP+QdQgORhs=
+
+Name: res/drawable-mdpi/notify_panel_notification_icon_bg.png
+SHA-256-Digest: DXc+YsdWQiMTJihGx4flj2fg7ofkXhrplCAC6BbEy54=
+
+Name: res/drawable-xhdpi/notification_bg_low_normal.9.png
+SHA-256-Digest: PgmvohxFNywDVZjAF8j7QFptZ45suE3IV1gcs7QOSC0=
+
+Name: res/drawable-xhdpi/notification_bg_low_pressed.9.png
+SHA-256-Digest: IDQyIvn3ndVlw6IkhJTUUucIIKwcQ3Fzw4ut1F+WKv0=
+
+Name: res/drawable-xhdpi/notification_bg_normal.9.png
+SHA-256-Digest: VZv3g9dlwCM46XlSvcnGaJx/+ZCQuMmBM2kRjaiwgPA=
+
+Name: res/drawable-xhdpi/notification_bg_normal_pressed.9.png
+SHA-256-Digest: 0nr0NRAcpMvsDIQL0waHkYzTnrg6qxSHQghVYjpFmYs=
+
+Name: res/drawable-xhdpi/notify_panel_notification_icon_bg.png
+SHA-256-Digest: tE7to016Upwv5VcZ6wmPopcHyqkdGN4Gp6d11ua8+XM=
+
+Name: res/drawable/abc_vector_test.xml
+SHA-256-Digest: daLH94yrpdsN1C/MbfSkuyUzI6oYbGYZhPbUo+SWC0s=
+
+Name: res/drawable/ic_launcher_logo.webp
+SHA-256-Digest: xhZepgA5pFJyPO1azMz8hrIyEhxckh7snP1TP8+qVzE=
+
+Name: res/drawable/ic_launcher_logo_dark.webp
+SHA-256-Digest: ZRei3SriN+eFbWui/4JDOSgAKTkEnqb9v1Yix/e+UiI=
+
+Name: res/drawable/ic_launcher_monochrome.webp
+SHA-256-Digest: b8nBLkGT7e3kVYWkENBX312iQviK64rDLpAb2Gi9g0Q=
+
+Name: res/drawable/notification_action_background.xml
+SHA-256-Digest: fofd1EmR/f3Pu6lWjBhEslYNAzBhI02YiB3mmelL6Ek=
+
+Name: res/drawable/notification_bg.xml
+SHA-256-Digest: 7xkvIpdO7isMnzFO3dtmFENU9RJC/76ZmG4RszaSRFI=
+
+Name: res/drawable/notification_bg_low.xml
+SHA-256-Digest: NIK7zaQIKcLMxHdEA0hYUi0+1E+3d5RYKdLb8gVoIwQ=
+
+Name: res/drawable/notification_icon_background.xml
+SHA-256-Digest: kJ0GDw214fGp/q61CwT56GdKKsndjWHAK46WbsQ++EE=
+
+Name: res/drawable/notification_tile_bg.xml
+SHA-256-Digest: NU6BkwgjcJhyQofkxPmVOL1YMXiw50eNIjxI1YmbXzI=
+
+Name: res/drawable/splash_logo.webp
+SHA-256-Digest: lBPxMa6IBzw71+mBFUXQM6+z9PxhYHYSZGakL7lmrng=
+
+Name: res/drawable/splash_logo_dark.webp
+SHA-256-Digest: NQvdevcvzhm3VbvRmfHEuAVaj00mU6wwTFnR4YoUn3U=
+
+Name: res/layout/ime_base_split_test_activity.xml
+SHA-256-Digest: exS4S+uUs2wpE6nwXD5PWNiCHi1u+gfYB8u6hEcPXJI=
+
+Name: res/layout/ime_secondary_split_test_activity.xml
+SHA-256-Digest: FuKLPubr6k+oXITeSApVBdIQUR/PCBrvXhzPKXz43Ts=
+
+Name: res/layout/notification_action.xml
+SHA-256-Digest: 8e6E711ML4qhyrjHyxByrnOPgZ/EmsZC6WoBKsfViqs=
+
+Name: res/layout/notification_action_tombstone.xml
+SHA-256-Digest: HawD8SXoAtd6HaYJ17kKc542tXTDq0LGvLrJgqc3Tsc=
+
+Name: res/layout/notification_template_custom_big.xml
+SHA-256-Digest: lfi4sGRTG0qncokn0vTPrKT7VaH0pnL26ZMFteB5cFY=
+
+Name: res/layout/notification_template_icon_group.xml
+SHA-256-Digest: kOKsVk7NBncM1ravIZrYaCNLZ06M70ipA5+W9Cs5Fik=
+
+Name: res/layout/notification_template_part_chronometer.xml
+SHA-256-Digest: Fz3WGXUwDiEkEzfcySpbEy6P25rkDOQWh9BBr9iLgGM=
+
+Name: res/layout/notification_template_part_time.xml
+SHA-256-Digest: n0q+oY5bRQUBur1CYOX/G7z9hEfUZ85bZtxGM8x/6BM=
+
+Name: res/mipmap-anydpi/ic_launcher.xml
+SHA-256-Digest: ecqRVjeV5Ij6FF5Egf5j8tEAJ5xZ1/Dd2Fj4ciQUtLQ=
+
+Name: res/mipmap-anydpi/ic_launcher_round.xml
+SHA-256-Digest: ecqRVjeV5Ij6FF5Egf5j8tEAJ5xZ1/Dd2Fj4ciQUtLQ=
+
+Name: res/mipmap-hdpi/ic_launcher.webp
+SHA-256-Digest: 9gYjhYcq3SX9tMFIIUJAV9axQGEWYe+DE01XZaIhNis=
+
+Name: res/mipmap-hdpi/ic_launcher_round.webp
+SHA-256-Digest: 9AQ9fMwV3NW1c0zR6b+4Sv1uPd+CG7r7SV9aFuLwrbw=
+
+Name: res/mipmap-mdpi/ic_launcher.webp
+SHA-256-Digest: BrvCoT1VdDP1ALnlLLkRLqAKNCjKglY39P5/XCMO4I8=
+
+Name: res/mipmap-mdpi/ic_launcher_round.webp
+SHA-256-Digest: lI86GBO/O3hMZgiT6np3egEM8G1dSJuigPhosB4xqpk=
+
+Name: res/mipmap-night-anydpi/ic_launcher.xml
+SHA-256-Digest: J00S6S3xxSt154ukoYkX0Sr8YSSkhH2FU0R9gebwfTA=
+
+Name: res/mipmap-night-anydpi/ic_launcher_round.xml
+SHA-256-Digest: J00S6S3xxSt154ukoYkX0Sr8YSSkhH2FU0R9gebwfTA=
+
+Name: res/mipmap-night-hdpi/ic_launcher.webp
+SHA-256-Digest: kV0C9RE24mNR1LroqRASz3ciEdIjA/70DGL/SpbEzdk=
+
+Name: res/mipmap-night-hdpi/ic_launcher_round.webp
+SHA-256-Digest: Mc/t3zAMIqZQ0q3RvRTGFXIs/DPe6TNvMooMglKPwik=
+
+Name: res/mipmap-night-mdpi/ic_launcher.webp
+SHA-256-Digest: /+s3NZRD8E2KdJfK/lmgcdTpRk/73fJ/kjykoR2ONWg=
+
+Name: res/mipmap-night-mdpi/ic_launcher_round.webp
+SHA-256-Digest: WbBdA8Y2LhZYqHVWZLKphnQOjdopllNGg0sF1sPCUfo=
+
+Name: res/mipmap-night-xhdpi/ic_launcher.webp
+SHA-256-Digest: Wc6HEHDS7aqi7q3Y74dOsr8SG9cb4TA9AsHRVsH5oj4=
+
+Name: res/mipmap-night-xhdpi/ic_launcher_round.webp
+SHA-256-Digest: tsPCBpQVPNU9wC/4DJuXuhat8GtsQnw5D4Yn0NhlN9w=
+
+Name: res/mipmap-night-xxhdpi/ic_launcher.webp
+SHA-256-Digest: wiSYg+EPBBKOBNmjY7QthDJyWUWPmudO9sW2FbpYvro=
+
+Name: res/mipmap-night-xxhdpi/ic_launcher_round.webp
+SHA-256-Digest: MlPmZWqbazcku5ZUTPzzIpnJZzR0WgfJKaCGIRAy6YI=
+
+Name: res/mipmap-night-xxxhdpi/ic_launcher.webp
+SHA-256-Digest: SEP2tzHSyu5LD3i6fWQ4CjWhFHomctM2fP5ZOw7HBYI=
+
+Name: res/mipmap-night-xxxhdpi/ic_launcher_round.webp
+SHA-256-Digest: DKB6EL1kwfjDRGkFh2DIHog3UHwb6hjztUb9ZIl6ARQ=
+
+Name: res/mipmap-xhdpi/ic_launcher.webp
+SHA-256-Digest: NorI10OMTvjlIzWQtFuZctyPDzQIF/HpGN8lmnhBleI=
+
+Name: res/mipmap-xhdpi/ic_launcher_round.webp
+SHA-256-Digest: gfh4GEYzzwGwCoRBe6xYlMyyLZXDPSj8mZB4yrZ68z4=
+
+Name: res/mipmap-xxhdpi/ic_launcher.webp
+SHA-256-Digest: 63UePHn2bWoQUDuJPeZDfg13T0g2rkQYWTCj0GuKXs0=
+
+Name: res/mipmap-xxhdpi/ic_launcher_round.webp
+SHA-256-Digest: E1m01yyyt5W2UV0e4M2Auxr1uU1VZYd8J77RS+e8vBE=
+
+Name: res/mipmap-xxxhdpi/ic_launcher.webp
+SHA-256-Digest: hM+Dj5FkGEZO68nU/R0B/8Qhl1wnmjuSbYZsqV+6Q24=
+
+Name: res/mipmap-xxxhdpi/ic_launcher_round.webp
+SHA-256-Digest: CGmo3M7RM2yQs8qwnZRfQJhQQU39VnRrMZW8tlKrs0o=
+
+Name: res/xml/backup_rules.xml
+SHA-256-Digest: ewDNXvaMNOaelqaKokRM2zvP5/2y+xlk5+3zqoUoFN8=
+
+Name: res/xml/data_extraction_rules.xml
+SHA-256-Digest: GSiV5s9TYYJlwXYNx3z/R3/EtqAYfvB/ua3zSrL765I=
+
+Name: res/xml/file_paths.xml
+SHA-256-Digest: tLkxYcwQYIossY9HSXG6zIm0Dy02miFvLP7x78QwTHU=
+
+Name: resources.arsc
+SHA-256-Digest: GvdvxKBgdNFjIcwKZCCgRE7wiqbb3zv4VcsSV6IQ+1I=
+

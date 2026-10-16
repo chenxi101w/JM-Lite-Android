@@ -31,8 +31,6 @@ echo.
 echo [build] 构建成功！APK 输出位置：
 echo   %CD%app\build\outputs\apk\debug\app-debug.apk
 echo.
-echo [build] 想同时拷一份到共享 APK 目录（D:\code\CODE\AI-Android\apk）：
-echo         gradlew.bat copyApkToD
 echo.
 echo [build] 用数据线连上真机后，可直接把上面 APK 拖进手机安装，
 echo        或在 Android Studio 里点 Run 安装调试。
