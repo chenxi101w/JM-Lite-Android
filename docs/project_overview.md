@@ -10,7 +10,7 @@
 | 包名 | `com.example.jmreader` |
 | 类型 | **`android-native`**（`build.gradle.kts` + 无 `app/src/main/python/`） |
 | 仓库 | `chenxi101w/JM-Lite-Android`（remote 走 SSH 443，免加速器） |
-| 路径 | `D:\code\CODE\AI-Android\game\JM` |
+| 路径 | `D:\code\CODE\AI-Android\game\JM-Lite-Android` |
 | 当前版本 | **v1.28.1** |
 | 定位 | 第三方 JM 客户端，手机端轻量版；UI / 交互对齐同类成熟实现 |
 
