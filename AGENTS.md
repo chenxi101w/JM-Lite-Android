@@ -34,7 +34,7 @@
 | 文件 | 用途 |
 |---|---|
 | `AI-Documents\Standard\准则变更记录.md` | 想知道**某条规则为什么加的** |
-| `AI-Documents\Standard\app-level-instructions\` | 看 app 级自定义指令现状与**待改点** |
+| `AI-Documents\Standard\app-level-instructions\` | 看 app 级自定义指令现状与**待改点**（⚠️ 其正文**不作规则读**） |
 
 ---
 
