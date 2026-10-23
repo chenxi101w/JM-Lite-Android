@@ -2,9 +2,9 @@ from PIL import Image
 from collections import deque
 import os
 
-SRC = r"D:\code\CODE\AI-Android\game\JM\app\src\main\res\drawable-nodpi\ic_launcher_preview.png"
-DST = r"D:\code\CODE\AI-Android\game\JM\app\src\main\res\drawable-nodpi\ic_launcher_preview_cutout.png"
-PREV = r"D:\code\CODE\AI-Android\game\JM\test\ref_video\icon_cutout_preview.png"
+SRC = r"D:\code\02-游戏漫画\Android-JM-Lite\app\src\main\res\drawable-nodpi\ic_launcher_preview.png"
+DST = r"D:\code\02-游戏漫画\Android-JM-Lite\app\src\main\res\drawable-nodpi\ic_launcher_preview_cutout.png"
+PREV = r"D:\code\02-游戏漫画\Android-JM-Lite\test\ref_video\icon_cutout_preview.png"
 
 im = Image.open(SRC).convert("RGBA")
 W, H = im.size

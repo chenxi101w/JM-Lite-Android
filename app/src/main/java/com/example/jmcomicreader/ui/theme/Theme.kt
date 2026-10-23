@@ -35,6 +35,90 @@ import androidx.compose.ui.unit.sp
  */
 
 // ═══════════════════════════════════════════════════════════════
+// ⓪ 冷白 · 极简（v1.29.0 新增，默认）
+//    chrome 完全退到中性冷灰，颜色让给漫画封面；主色低饱和靛紫只做强调。
+//    设计依据见 docs/方案/20261016_UI审查报告.md 第 1 条（surface 去粉调）。
+// ═══════════════════════════════════════════════════════════════
+private object Clean {
+    val light = lightColorScheme(
+        primary = Color(0xFF5546B8),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFE7E4FA),
+        onPrimaryContainer = Color(0xFF1B1547),
+        secondary = Color(0xFF5B5F72),
+        onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFE8E9EF),
+        onSecondaryContainer = Color(0xFF181A22),
+        tertiary = Color(0xFF48627E),
+        onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = Color(0xFFDCE7F5),
+        onTertiaryContainer = Color(0xFF0C1D2E),
+        error = Color(0xFFBA1A1A),
+        onError = Color(0xFFFFFFFF),
+        errorContainer = Color(0xFFFFDAD6),
+        onErrorContainer = Color(0xFF410002),
+        background = Color(0xFFF6F7F9),
+        onBackground = Color(0xFF12141A),
+        surface = Color(0xFFFFFFFF),
+        onSurface = Color(0xFF12141A),
+        surfaceVariant = Color(0xFFEFF1F4),
+        onSurfaceVariant = Color(0xFF5B6270),
+        outline = Color(0xFF9AA0AB),
+        outlineVariant = Color(0xFFE3E6EB),
+        surfaceDim = Color(0xFFDFE2E8),
+        surfaceBright = Color(0xFFFFFFFF),
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = Color(0xFFF8F9FB),
+        surfaceContainer = Color(0xFFF2F4F7),
+        surfaceContainerHigh = Color(0xFFEDEFF3),
+        surfaceContainerHighest = Color(0xFFE8EBEF),
+        inverseSurface = Color(0xFF2A2D34),
+        inverseOnSurface = Color(0xFFF1F2F5),
+        inversePrimary = Color(0xFFB9B0F5),
+        scrim = Color(0xFF000000),
+        surfaceTint = Color(0xFF5546B8)
+    )
+    val dark = darkColorScheme(
+        primary = Color(0xFFB9B0F5),
+        onPrimary = Color(0xFF2A2069),
+        primaryContainer = Color(0xFF3E3287),
+        onPrimaryContainer = Color(0xFFE7E4FA),
+        secondary = Color(0xFFBFC3D0),
+        onSecondary = Color(0xFF292C35),
+        secondaryContainer = Color(0xFF3A3E49),
+        onSecondaryContainer = Color(0xFFDFE2EA),
+        tertiary = Color(0xFFA9C4DE),
+        onTertiary = Color(0xFF16324A),
+        tertiaryContainer = Color(0xFF2E4964),
+        onTertiaryContainer = Color(0xFFDCE7F5),
+        error = Color(0xFFFFB4AB),
+        onError = Color(0xFF690005),
+        errorContainer = Color(0xFF93000A),
+        onErrorContainer = Color(0xFFFFDAD6),
+        background = Color(0xFF0E0F12),
+        onBackground = Color(0xFFE8EAEE),
+        surface = Color(0xFF16181C),
+        onSurface = Color(0xFFE8EAEE),
+        surfaceVariant = Color(0xFF23262C),
+        onSurfaceVariant = Color(0xFFA8AEB8),
+        outline = Color(0xFF7B818C),
+        outlineVariant = Color(0xFF2C3037),
+        surfaceDim = Color(0xFF0E0F12),
+        surfaceBright = Color(0xFF33373E),
+        surfaceContainerLowest = Color(0xFF0A0B0E),
+        surfaceContainerLow = Color(0xFF131519),
+        surfaceContainer = Color(0xFF191B20),
+        surfaceContainerHigh = Color(0xFF1F2227),
+        surfaceContainerHighest = Color(0xFF26292F),
+        inverseSurface = Color(0xFFE8EAEE),
+        inverseOnSurface = Color(0xFF2A2D34),
+        inversePrimary = Color(0xFF5546B8),
+        scrim = Color(0xFF000000),
+        surfaceTint = Color(0xFFB9B0F5)
+    )
+}
+
+// ═══════════════════════════════════════════════════════════════
 // ① 墨夜 · 沉浸漫读：暗色优先、纯黑 OLED 省电 + 朱砂红热血点缀
 // ═══════════════════════════════════════════════════════════════
 private object Ink {
@@ -323,28 +407,62 @@ private object Violet {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// 形状体系（MD3 规范升级）：更圆润柔顺，大圆角 + 微变
+// 形状体系：**只允许 4 档**（v1.29.0 收敛，原 6 档 6/12/14/15/16/24/28/32/40 混用）
+//   小方控件 8 · 卡片 12 · 大容器 16 · 胶囊 50% · 弹层顶角 28
 // ═══════════════════════════════════════════════════════════════
 private val JmShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
+    extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(40.dp)
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
-/** 项目内统一使用的形状常量（卡片 / 药丸 / 底部弹层 / chip）。 */
+/** 项目内统一使用的形状常量。改这里等于改全站。 */
 object JmShape {
-    /** 漫画卡片：大圆角封面 + 圆润边角 */
-    val comicCard: Shape = RoundedCornerShape(24.dp)
+    /** 漫画卡片 / 封面 */
+    val comicCard: Shape = RoundedCornerShape(12.dp)
     /** 封面内嵌小部件（角标 / 药丸标记） */
-    val cornerBadge: Shape = RoundedCornerShape(14.dp)
-    /** 标准胶囊形（chip / FAB / 按钮容器） */
+    val cornerBadge: Shape = RoundedCornerShape(8.dp)
+    /** 标准胶囊形（chip / FAB / 按钮容器 / 搜索栏） */
     val pill: Shape = RoundedCornerShape(50)
     /** 底部 ModalBottomSheet 顶圆角 */
-    val sheet: Shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-    /** 搜索框圆角 */
-    val searchBar: Shape = RoundedCornerShape(28.dp)
+    val sheet: Shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    /** 搜索框圆角（胶囊） */
+    val searchBar: Shape = RoundedCornerShape(50)
+    // ── 20261019 布局重构规范新增档位 ──
+    /** 行内缩略图 / 下载卡小封面（8dp 档） */
+    val thumb: Shape = RoundedCornerShape(8.dp)
+    /** 分类入口卡（14dp 档，备用） */
+    val categoryCard: Shape = RoundedCornerShape(14.dp)
+    /** 参考实现的 20dp 圆角矩形 chip（备用，当前保留胶囊形） */
+    val chip20: Shape = RoundedCornerShape(20.dp)
+}
+
+/**
+ * 间距令牌：**只允许 4 的倍数**。
+ * v1.29.0 起新写布局一律从这里取，禁止再出现 13/15/30/42/46 这类脱网值。
+ */
+object JmSpace {
+    val xs = 4.dp
+    val sm = 8.dp
+    val md = 12.dp
+    val lg = 16.dp
+    val xl = 20.dp
+    val xxl = 24.dp
+    val page = 16.dp      // 页面左右边距（默认档）
+    // 20261019 布局重构规范：页面左右边距统一 20dp（对齐参考实现 HomeScreen.kt:137）
+    val pageLg = 20.dp    // 页面左右边距（大档：搜索/书架/详情/分类行）
+    val barH = 40.dp      // 分类行 / 面板行高
+    val searchH = 48.dp   // 搜索栏总高
+    val chipH = 32.dp     // chip 高
+    // ── 20261018 冷白全量视觉规范 §2.1 新增档位 ──
+    val buttonH = 40.dp   // 次级全宽按钮（加载更多/删除所选）高度
+    val iconSm = 16.dp    // 图标档：行内小图标
+    val iconMd = 20.dp    // 图标档：按钮内图标
+    val iconLg = 24.dp    // 图标档：底栏/工具栏图标
+    val iconXl = 40.dp    // 图标档：空态/引导图标
+    val touchMin = 32.dp  // 本项目触摸区下限（Material 48dp 的封面角按钮/清空钮妥协值）
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -454,7 +572,11 @@ data class JmTints(
     /** 漫画卡片按下时的 ripple 叠加色（按 MD3 要求：primary 色值 12%） */
     val pressOverlay: Color,
     /** 详情页头图大渐变遮罩（底部 → 透明） */
-    val heroGradientBottom: Color
+    val heroGradientBottom: Color,
+    /** 中性表面按下态（底栏 Tab、设置卡、chip 容器）：onSurface 8%（20261018 视觉规范 §2.3） */
+    val pressNeutral: Color,
+    /** 白卡描边：= outlineVariant，显式收进 tints 供卡片统一取用（20261018 视觉规范 §2.3） */
+    val cardBorder: Color,
 )
 
 private val LocalJmTints = compositionLocalOf {
@@ -462,7 +584,9 @@ private val LocalJmTints = compositionLocalOf {
         coverOverlayRead = Color(0x99000000),
         badgeSurface = Color(0x66FFFFFF),
         pressOverlay = Color(0x1F000000),
-        heroGradientBottom = Color(0xCC000000)
+        heroGradientBottom = Color(0xCC000000),
+        pressNeutral = Color(0x14121216),
+        cardBorder = Color(0xFFE3E6EB)
     )
 }
 
@@ -483,7 +607,10 @@ private fun rememberJmTints(dark: Boolean): JmTints {
             coverOverlayRead = scrim,
             badgeSurface = scheme.surface.copy(alpha = 0.72f),
             pressOverlay = scheme.primary.copy(alpha = 0.12f),
-            heroGradientBottom = scheme.surface.copy(alpha = 0.92f)
+            heroGradientBottom = scheme.surface.copy(alpha = 0.92f),
+            // 20261018 视觉规范 §2.3：中性按下态与白卡描边
+            pressNeutral = scheme.onSurface.copy(alpha = 0.08f),
+            cardBorder = scheme.outlineVariant
         )
     }
 }
@@ -492,12 +619,13 @@ private fun rememberJmTints(dark: Boolean): JmTints {
 // 取色逻辑：动态取色（Android 12+）优先，否则走三套预设风格
 // ═══════════════════════════════════════════════════════════════
 
-/** 主题风格标识：ink 墨夜 / paper 纸感 / neon 霓虹。 */
+/** 主题风格标识：clean 冷白（默认）/ ink 墨夜 / paper 纸感 / neon 霓虹 / violet 暮紫。 */
 val ThemeStyles = listOf(
+    "clean" to "冷白极简",
+    "violet" to "暮紫极简",
     "ink" to "墨夜沉浸",
     "paper" to "纸感暖橘",
-    "neon" to "霓虹紫夜",
-    "violet" to "暮紫极简"
+    "neon" to "霓虹紫夜"
 )
 
 /** 按风格 + 明暗取预设配色（仅当动态取色关闭时使用）。 */
@@ -505,7 +633,8 @@ fun themeScheme(style: String, dark: Boolean) = when (style) {
     "paper" -> if (dark) Paper.dark else Paper.light
     "neon" -> if (dark) Neon.dark else Neon.light
     "violet" -> if (dark) Violet.dark else Violet.light
-    else -> if (dark) Ink.dark else Ink.light
+    "ink" -> if (dark) Ink.dark else Ink.light
+    else -> if (dark) Clean.dark else Clean.light
 }
 
 /** 窗口背景色（与 background 同步，供 MainActivity 消除黑窗闪动）。 */
@@ -520,7 +649,7 @@ fun themeBackground(style: String, useDynamicColor: Boolean, dark: Boolean, ctx:
 @Composable
 fun JMComicTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    style: String = "violet",
+    style: String = "clean",
     useDynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {

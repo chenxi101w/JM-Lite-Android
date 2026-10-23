@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.ui.reader
+package com.example.jmreader.ui.reader
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -171,10 +171,13 @@ class ReaderViewModel(private val repo: JmRepository) : ViewModel() {
         if (_downloading.value) return
         viewModelScope.launch {
             _downloading.value = true
+            // v2.0.2：downloadAlbum 入队即返回，必须等终态才算完成；
+            // 原来会在入队瞬间就弹「下载完成，是否删除本地」。
             val ok = runCatching {
                 repo.downloadAlbum(albumId)
-                _isLocal.value = true
-            }.isSuccess
+                repo.awaitDownload(albumId)
+            }.getOrDefault(false)
+            if (ok) _isLocal.value = true
             _downloading.value = false
             onDone(ok)
         }
@@ -222,6 +225,9 @@ class ReaderViewModel(private val repo: JmRepository) : ViewModel() {
                     repo.saveProgress(bookId, chapterId, 0)
                 }
                 _isFinished.value = runCatching { repo.getBook(bookId)?.finished == 1 }.getOrDefault(false)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // 取消不是加载失败，必须原样抛出，否则会把已离开页面的状态改成 Error。
+                throw e
             } catch (e: Exception) {
                 _state.value = UiState.Error(e.message ?: "加载章节失败")
             }

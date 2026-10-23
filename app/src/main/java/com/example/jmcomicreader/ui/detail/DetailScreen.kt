@@ -1,6 +1,9 @@
 ﻿package com.example.jmreader.ui.detail
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -8,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,17 +20,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -45,16 +52,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.jmreader.ui.LocalShowHints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -64,8 +79,15 @@ import com.example.jmreader.data.local.Chapter
 import com.example.jmreader.ui.CompactTabBar
 import com.example.jmreader.ui.Routes
 import com.example.jmreader.ui.RemoteDecodedImage
+import com.example.jmreader.ui.components.BackToTopButton
+import com.example.jmreader.ui.components.ErrorState
+import com.example.jmreader.ui.theme.JmMotion
+import com.example.jmreader.ui.theme.JmShape
+import com.example.jmreader.ui.theme.JmSpace
+import com.example.jmreader.ui.theme.jmTween
 import com.example.jmreader.util.formatSpeed
 import com.example.jmreader.ui.UiState
+import kotlinx.coroutines.launch
 
 private const val TAG_LIMIT = 10
 
@@ -147,12 +169,30 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
             )
         }
     ) { padding ->
-        when (val s = state) {
-            UiState.Loading -> DetailSkeleton(Modifier.fillMaxSize().padding(padding))
-            is UiState.Error -> Box(
-                Modifier.fillMaxSize().padding(padding).padding(12.dp)
-            ) { Text("错误: ${s.message}", color = MaterialTheme.colorScheme.error) }
-            is UiState.Success -> {
+        // 20261019 布局重构规范 §1.4/§1.8：回顶按钮需要监听列表滚动位置 ——
+        // listState 提升到 Scaffold content 层（Crossfade 之外），Loading/Success 切换不丢位置
+        val listState = rememberLazyListState()
+        val scope = rememberCoroutineScope()
+        val showBackTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+        // 动效规范 §2.9：骨架→内容 250ms 交叉淡变（STATE 档），消掉硬切闪变
+        Box(Modifier.fillMaxSize().padding(padding)) {
+        Crossfade(
+            targetState = state,
+            animationSpec = jmTween(JmMotion.STATE),
+            label = "detailState"
+        ) { s ->
+            when (s) {
+                UiState.Loading -> DetailSkeleton(Modifier.fillMaxSize())
+                // 视觉规范 §3.2：错误态换 ErrorState + 重试（重调 vm.load）
+                is UiState.Error -> Box(
+                    Modifier.fillMaxSize()
+                ) {
+                    ErrorState(
+                        message = "错误: ${s.message}",
+                        onRetry = { vm.load(albumId, preferLocal = local) }
+                    )
+                }
+                is UiState.Success -> {
                 val b = s.data.book
                 val chapters = s.data.chapters
                 // 标签按 | 或 , 拆分（JM 源有时两种都有），去空白、去空项；remember 缓存避免重组反复算
@@ -163,26 +203,39 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
                 val favTags by vm.favTags.collectAsState()
 
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(padding)
-                        .padding(12.dp)
+                        // 20261019 布局重构规范 §1.4⑧：页边距 16 → 20（JmSpace.pageLg，全站统一）
+                        .padding(JmSpace.pageLg),
+                    // §1.4⑥：章节行间距由 spacedBy(8) 承载（替代原章节行内 top=8dp hack）
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     item {
                         Row(Modifier.fillMaxWidth()) {
+                            // §1.4①：封面 120dp 正方形裁切 → 120×160 竖封面（3:4）+ 12dp 圆角 + surfaceVariant 占位
                             RemoteDecodedImage(
                                 imgUrl = b.coverUrl,
-                                modifier = Modifier.size(120.dp),
+                                modifier = Modifier
+                                    .width(120.dp)
+                                    .aspectRatio(0.75f)
+                                    .clip(JmShape.comicCard)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
                                 contentScale = ContentScale.Crop,
                                 contentDescription = "封面"
                             )
-                            Spacer(Modifier.width(8.dp))
+                            // §1.4：封面右间距对齐参考 16dp（原 8dp）
+                            Spacer(Modifier.width(16.dp))
                             Column(Modifier.weight(1f)) {
                                 // v1.2.2：标题旁加搜索入口（此前只有作者 / 标签能搜，标题没有入口）
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    // §1.4②：标题降档 titleLarge(22sp) → titleMedium(18sp) Bold，maxLines 3
                                     Text(
                                         b.title,
-                                        style = MaterialTheme.typography.titleLarge,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
                                     IconButton(
@@ -218,6 +271,9 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
                                         Text("未知", style = MaterialTheme.typography.bodyMedium)
                                     }
                                 }
+                                // §1.4③：JM 号 chip（secondaryContainer 胶囊，点按复制）
+                                Spacer(Modifier.height(4.dp))
+                                JmIdChip(bookId = b.id)
                                 Spacer(Modifier.height(8.dp))
                                 if (isLocal) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -283,7 +339,7 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
                             val shownTags = if (tagsExpanded || tagList.size <= TAG_LIMIT) tagList else tagList.take(TAG_LIMIT)
                             // 标签 Chip 行（v1.17.0：原 SynonymGroupChips 随别名功能下线，
                             // 这里直接铺一排 FilterChip，行为不变：收藏模式点标签切换收藏，搜索模式点标签搜同标签）
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {   // E2：6→8
                                 shownTags.forEach { t ->
                                     val selected = tagMode && t in favTags
                                     FilterChip(
@@ -299,7 +355,7 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
                                 }
                             }
                             if (tagList.size > TAG_LIMIT) {
-                                Spacer(Modifier.height(2.dp))
+                                Spacer(Modifier.height(4.dp))   // E3：2→4
                                 TextButton(onClick = { tagsExpanded = !tagsExpanded }) {
                                     Text(
                                         if (tagsExpanded) "收起 ▲" else "展开全部 ${tagList.size} 个 ▼",
@@ -311,7 +367,8 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
                     }
                     if (downloading) {
                         item {
-                            Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                            // 行间距已由 LazyColumn spacedBy(8) 承载（原 top=8dp hack 移除）
+                            Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text("下载中…", style = MaterialTheme.typography.titleSmall)
                                     val p = downloadProgress
@@ -343,7 +400,55 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
+                    // §1.4④：简介区（b.description 非空时显示；标题 titleSmall Bold + 正文 bodyMedium，
+                    // 收起 4 行，点击/「展开」放全 —— 与标签区 TAG_LIMIT 同交互）
+                    if (b.description.isNotBlank()) {
+                        item {
+                            var descExpanded by remember(b.id) { mutableStateOf(false) }
+                            Text(
+                                "简介",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                b.description.trim(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = if (descExpanded) Int.MAX_VALUE else 4,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .clickable { descExpanded = !descExpanded }
+                            )
+                            if (b.description.length > 60) {
+                                TextButton(onClick = { descExpanded = !descExpanded }) {
+                                    Text(
+                                        if (descExpanded) "收起 ▲" else "展开全部 ▼",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    // §1.4⑤：「开始阅读」全宽实心主按钮（48dp，详情页唯一主 CTA）
+                    if (chapters.isNotEmpty()) {
+                        item {
+                            val startChapter = remember(chapters, finishedChapterIds) {
+                                chapters.firstOrNull { it.id !in finishedChapterIds }
+                                    ?: chapters.first()
+                            }
+                            val hasProgress = finishedChapterIds.isNotEmpty()
+                            val chapterNo = chapters.indexOfFirst { it.id == startChapter.id } + 1
+                            Button(
+                                onClick = { nav.navigate(Routes.reader(b.id, startChapter.id, startChapter.id)) },
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
+                                Text(
+                                    if (hasProgress) "继续阅读 · 第${chapterNo}话" else "开始阅读"
+                                )
+                            }
                         }
                     }
                     item {
@@ -363,8 +468,22 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
                             Text("下载错误: $it", color = MaterialTheme.colorScheme.error)
                         }
                     }
+                    // §1.4⑨：整页尾部 32dp 留白（对齐参考）
+                    item {
+                        Spacer(Modifier.height(32.dp))
+                    }
+                }
                 }
             }
+        }
+        // §1.8：回顶按钮（右下 16dp，fade+slide 进出，firstVisibleItemIndex > 0 触发）
+        BackToTopButton(
+            visible = showBackTop,
+            onClick = { scope.launch { listState.scrollToItem(0) } },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+        )
         }
     }
 
@@ -428,33 +547,36 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
 private fun DetailSkeleton(modifier: Modifier = Modifier) {
     val baseColor = MaterialTheme.colorScheme.surfaceVariant
     LazyColumn(
-        modifier = modifier.padding(12.dp),
+        modifier = modifier.padding(JmSpace.pageLg),   // 20261019 规范：骨架屏页边距与内容页统一 20dp
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
             Row(Modifier.fillMaxWidth()) {
                 Surface(
-                    modifier = Modifier.size(120.dp),
-                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .width(120.dp)
+                        .aspectRatio(0.75f)   // 骨架屏封面同步 3:4 竖版
+                        .clip(RoundedCornerShape(8.dp)),
+                    shape = RoundedCornerShape(8.dp),
                     color = baseColor.copy(alpha = 0.4f)
                 ) {}
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Surface(
                         modifier = Modifier.fillMaxWidth().height(24.dp),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(8.dp),   // E5：6→8
                         color = baseColor.copy(alpha = 0.4f)
                     ) {}
                     Spacer(Modifier.height(8.dp))
                     Surface(
                         modifier = Modifier.width(160.dp).height(16.dp),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(8.dp),   // E5：6→8
                         color = baseColor.copy(alpha = 0.3f)
                     ) {}
                     Spacer(Modifier.height(12.dp))
                     Surface(
                         modifier = Modifier.width(120.dp).height(16.dp),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(8.dp),   // E5：6→8
                         color = baseColor.copy(alpha = 0.3f)
                     ) {}
                 }
@@ -464,40 +586,50 @@ private fun DetailSkeleton(modifier: Modifier = Modifier) {
             Spacer(Modifier.height(8.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth().height(40.dp),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(8.dp),   // E5：10→8
                 color = baseColor.copy(alpha = 0.25f)
             ) {}
         }
         item {
             Surface(
                 modifier = Modifier.width(120.dp).height(16.dp),
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(8.dp),   // E5：6→8
                 color = baseColor.copy(alpha = 0.3f)
             ) {}
         }
         items(6, contentType = { "related" }) {
             Surface(
                 modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(8.dp),   // E5：10→8
                 color = baseColor.copy(alpha = 0.25f)
             ) {}
         }
     }
 }
 
+/**
+ * 章节行（20261019 布局重构规范 §1.4⑥）：
+ * tonal Card → Surface（圆角 8dp、color = surface、零 elevation），点击进阅读器；
+ * 行内 padding 12dp，行间距由外层 LazyColumn spacedBy(8) 承载。
+ * 参考 EpisodeItem（ComicDetailScreen.kt:727-760）：序号列不适用（JM 单话常见），保留「已读」标记。
+ */
 @Composable
 private fun ChapterRow(ch: Chapter, finished: Boolean = false, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 2.dp)
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surface
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(ch.name, modifier = Modifier.weight(1f))
+            Text(
+                ch.name,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium
+            )
             if (finished) {
                 Text(
                     "已读",
@@ -505,6 +637,42 @@ private fun ChapterRow(ch: Chapter, finished: Boolean = false, onClick: () -> Un
                     color = MaterialTheme.colorScheme.tertiary
                 )
             }
+        }
+    }
+}
+
+/**
+ * JM 号 chip（20261019 布局重构规范 §1.4③）：
+ * secondaryContainer 底 + 6dp 圆角，labelMedium SemiBold + 复制图标 13dp，点按复制并发 Toast。
+ */
+@Composable
+private fun JmIdChip(bookId: Int) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.clickable {
+            clipboard.setText(AnnotatedString(bookId.toString()))
+            Toast.makeText(context, "已复制 JM 号 $bookId", Toast.LENGTH_SHORT).show()
+        }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "JM$bookId",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.Filled.ContentCopy,
+                contentDescription = "复制 JM 号",
+                modifier = Modifier.size(13.dp)
+            )
         }
     }
 }

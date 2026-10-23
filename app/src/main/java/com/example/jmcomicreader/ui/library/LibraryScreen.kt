@@ -1,7 +1,9 @@
 ﻿package com.example.jmreader.ui.library
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -21,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,13 +33,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.example.jmreader.ui.JmViewModelFactory
 import com.example.jmreader.ui.MainScaffold
 import com.example.jmreader.ui.Routes
+import com.example.jmreader.ui.components.BackToTopButton
 import com.example.jmreader.ui.components.ComicGrid
+import com.example.jmreader.ui.components.EmptyState
+import com.example.jmreader.ui.theme.JmSpace
 import com.example.jmreader.ui.topLevelRouteOf
 import kotlinx.coroutines.launch
 
@@ -69,11 +79,15 @@ fun LibraryScreen(nav: NavController, factory: JmViewModelFactory, vm: LibraryVi
         showTopBar = false,
 
     ) { padding ->
+        // 20261019 规范 §1.3：页边距/标题头**归网格**（ComicGrid contentPadding + header 槽位），
+        // 外层 Column 不再加 padding —— 滚动到边缘时卡片不被裁（参考模式）。
+        // 回顶按钮需要监听网格滚动。
+        val gridState = rememberLazyGridState()
+        val showBackTop by remember { derivedStateOf { gridState.firstVisibleItemIndex > 0 } }
         Column(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
-                .padding(12.dp)
         ) {
             if (selectionMode) {
                 SelectionToolbar(
@@ -81,59 +95,90 @@ fun LibraryScreen(nav: NavController, factory: JmViewModelFactory, vm: LibraryVi
                     onAll = { vm.selectByRead(null) },
                     onUnread = { vm.selectByRead(false) },
                     onRead = { vm.selectByRead(true) },
-                    onExit = { vm.clearSelection() }
+                    onExit = { vm.clearSelection() },
+                    modifier = Modifier.padding(horizontal = JmSpace.pageLg)
                 )
                 if (selectedIds.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(JmSpace.sm))
                     Button(
                         onClick = { showBatchConfirm = true },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError
                         ),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = JmSpace.pageLg)
                     ) {
                         Text("删除所选（${selectedIds.size} 本）")
                     }
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(JmSpace.sm))
             }
             if (books.isEmpty()) {
-                Text(
-                    "书架还是空的，去发现页找找吧",
-                    style = MaterialTheme.typography.bodyMedium
+                // 视觉规范 L3：空态换 EmptyState 组件 + 「去首页」入口
+                // 空态时标题头保持可见（对齐参考：头部永远在）
+                LibraryHeader(bookCount = 0, modifier = Modifier.padding(horizontal = JmSpace.pageLg))
+                EmptyState(
+                    icon = Icons.Filled.MenuBook,
+                    title = "书架还是空的",
+                    hint = "去首页找找想看的吧",
+                    actionLabel = "去首页",
+                    action = {
+                        nav.navigate(Routes.SEARCH) {
+                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
                 )
             } else {
                 val finishedIds = remember(books) { books.filter { it.finished == 1 }.map { it.id }.toSet() }
-                ComicGrid(
-                    books = books,
-                    onBookClick = { book ->
-                        if (selectionMode) {
-                            vm.toggleSelect(book)   // v1.11.0：多选中点击 = 切换选中
-                        } else if (!navigating) {
-                            navigating = true
-                            scope.launch {
-                                try {
-                                    val r = vm.openRouteFor(book)
-                                    if (r != null) nav.navigate(r) { launchSingleTop = true }
-                                    else Toast.makeText(nav.context, "获取章节失败，请稍后重试", Toast.LENGTH_SHORT).show()
-                                } finally {
-                                    navigating = false
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    ComicGrid(
+                        books = books,
+                        onBookClick = { book ->
+                            if (selectionMode) {
+                                vm.toggleSelect(book)   // v1.11.0：多选中点击 = 切换选中
+                            } else if (!navigating) {
+                                navigating = true
+                                scope.launch {
+                                    try {
+                                        val r = vm.openRouteFor(book)
+                                        if (r != null) nav.navigate(r) { launchSingleTop = true }
+                                        else Toast.makeText(nav.context, "获取章节失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                                    } finally {
+                                        navigating = false
+                                    }
                                 }
                             }
-                        }
-                    },
-                    // v1.11.0：长按 = 进入多选模式（此前长按是弹单本删除确认）
-                    onBookLongClick = { book -> if (!selectionMode) vm.enterSelection(book) },
-                    columns = cols,
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    finishedIds = finishedIds,
-                    // v1.11.0：多选模式下隐藏卡片上的删除小按钮，避免干扰勾选
-                    onDelete = if (selectionMode) null else { book -> deleteTarget = book },
-                    // v1.11.0：多选态透传（卡片主色描边高亮）
-                    selectionMode = selectionMode,
-                    selectedIds = selectedIds
-                )
+                        },
+                        // v1.11.0：长按 = 进入多选模式（此前长按是弹单本删除确认）
+                        onBookLongClick = { book -> if (!selectionMode) vm.enterSelection(book) },
+                        columns = cols,
+                        modifier = Modifier.fillMaxSize(),
+                        state = gridState,
+                        // 20261019 规范 §1.3②：「书架」标题头作为网格第一项，随内容滚走
+                        header = { LibraryHeader(bookCount = books.size, modifier = Modifier) },
+                        contentPadding = PaddingValues(horizontal = JmSpace.pageLg),
+                        finishedIds = finishedIds,
+                        // v1.11.0：多选模式下隐藏卡片上的删除小按钮，避免干扰勾选
+                        onDelete = if (selectionMode) null else { book -> deleteTarget = book },
+                        // v1.11.0：多选态透传（卡片主色描边高亮）
+                        selectionMode = selectionMode,
+                        selectedIds = selectedIds,
+                        // 动效规范 §2.7③：书架网格打开条目进场
+                        entrance = true
+                    )
+                    // 20261019 规范 §1.8：书架网格挂回顶按钮（右下 16dp）
+                    BackToTopButton(
+                        visible = showBackTop,
+                        onClick = { scope.launch { gridState.scrollToItem(0) } },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(16.dp)
+                    )
+                }
             }
         }
     }
@@ -204,9 +249,10 @@ private fun SelectionToolbar(
     onUnread: () -> Unit,
     onRead: () -> Unit,
     onExit: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -217,9 +263,36 @@ private fun SelectionToolbar(
         TextButton(onClick = onAll) { Text("全选") }
         TextButton(onClick = onUnread) { Text("未读") }
         TextButton(onClick = onRead) { Text("已读") }
-        Spacer(Modifier.width(2.dp))
+        Spacer(Modifier.width(4.dp))   // L4：2→4（栅格）
         IconButton(onClick = onExit) {
             Icon(Icons.Filled.Close, contentDescription = "退出多选")
         }
+    }
+}
+
+/**
+ * 书架标题头（20261019 布局重构规范 §1.3②）：
+ * titleLarge Bold「书架」+ 右侧 bodySmall「共 N 本」计数（对齐参考 FavoritesScreen 头部）。
+ * 在网格里作为第一项随内容滚走；空态时由页面单独铺一份保持可见。
+ */
+@Composable
+private fun LibraryHeader(bookCount: Int, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "书架",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            "共 $bookCount 本",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

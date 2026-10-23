@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.ui.downloads
+package com.example.jmreader.ui.downloads
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -128,7 +129,12 @@ class DownloadsViewModel(private val repo: JmRepository) : ViewModel() {
                 if (active.isEmpty()) {
                     if (_progresses.value.isNotEmpty()) _progresses.value = emptyMap()
                     _speedPrev.clear()
-                    delay(1000)
+                    // v2.0.2：没有下载任务时**挂起等状态变化**，不再每秒查一次 downloads 表。
+                    // Room 的 observeDownloads 会在任一任务变成 DOWNLOADING 时推送。
+                    // ⚠️ 这里不能包 runCatching：协程取消也是 Exception，被吞掉会变成死循环。
+                    repo.observeDownloads().first { list ->
+                        list.any { it.status == "DOWNLOADING" }
+                    }
                     continue
                 }
                 val map = HashMap<Int, DownloadProgress>(active.size)

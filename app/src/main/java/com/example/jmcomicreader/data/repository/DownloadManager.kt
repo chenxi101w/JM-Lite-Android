@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.data.repository
+package com.example.jmreader.data.repository
 
 import android.util.Log
 import com.example.jmreader.data.api.JmApiClient
@@ -17,7 +17,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Job
 import kotlin.coroutines.coroutineContext
 // v2.0：`kotlinx.coroutines.sync.Semaphore` 已随 Semaphore 排队方案一起移除 ——
@@ -568,6 +570,27 @@ class DownloadManager(
 
     fun observeDownloads(): Flow<List<Download>> = downloadDao.observeAll()
     suspend fun getDownload(bookId: Int): Download? = downloadDao.get(bookId)
+
+    /**
+     * 等待某本下载进入终态（DONE / FAILED），最多 [timeoutMs]。
+     *
+     * v2.0.2：v2.0 队列化后 [downloadAlbum] **入队即返回**，但详情页 / 阅读器 / 搜索卡片
+     * 仍按「调用返回 = 下载完成」处理 —— 进度浮层立刻消失、甚至直接弹「下载完成」。
+     * 这里用 downloads 表 Flow 等终态；必须先看到 QUEUED/DOWNLOADING 再认终态，
+     * 否则「上一轮已经是 DONE」会立刻返回假完成。
+     */
+    suspend fun awaitCompletion(albumId: Int, timeoutMs: Long = 30 * 60_000L): Boolean {
+        var started = false
+        val terminal = withTimeoutOrNull(timeoutMs) {
+            downloadDao.observeAll()
+                .map { list -> list.firstOrNull { it.bookId == albumId }?.status }
+                .first { st ->
+                    if (st == "QUEUED" || st == "DOWNLOADING") started = true
+                    started && (st == "DONE" || st == "FAILED")
+                }
+        }
+        return terminal == "DONE"
+    }
 
     /** 清空全部下载记录（下载管理「清空历史记录」；仅删 downloads 表，不影响书架与已下载内容）。 */
     suspend fun clearAllDownloadRecords() = downloadDao.clearAll()

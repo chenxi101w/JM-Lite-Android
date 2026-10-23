@@ -1,8 +1,8 @@
 from PIL import Image
 import os
 
-SRC = r"D:\code\CODE\AI-Android\game\JM\app\src\main\res\drawable-nodpi\ic_launcher_preview.png"
-OUT = r"D:\code\CODE\AI-Android\game\JM\app\src\main\res\drawable-nodpi\ic_launcher_preview_art.png"
+SRC = r"D:\code\02-游戏漫画\Android-JM-Lite\app\src\main\res\drawable-nodpi\ic_launcher_preview.png"
+OUT = r"D:\code\02-游戏漫画\Android-JM-Lite\app\src\main\res\drawable-nodpi\ic_launcher_preview_art.png"
 
 im = Image.open(SRC).convert("RGB")
 px = im.load()
@@ -43,11 +43,11 @@ cmp = Image.new("RGB", (art.size[0] * 2 + 24, art.size[1] + 40), (255, 255, 255)
 cmp.paste(im, (0, 40))
 cmp.paste(art, (art.size[0] + 24, 40))
 cmp = cmp.resize((cmp.size[0] * 2, cmp.size[1] * 2), Image.LANCZOS)
-CMP = r"D:\code\CODE\AI-Android\game\JM\test\ref_video\icon_before_after.png"
+CMP = r"D:\code\02-游戏漫画\Android-JM-Lite\test\ref_video\icon_before_after.png"
 cmp.save(CMP)
 print("对比图:", CMP, cmp.size)
 
 # 再出一张放大版裁后图（检查质量）
-PREV = r"D:\code\CODE\AI-Android\game\JM\test\ref_video\icon_art_big.png"
+PREV = r"D:\code\02-游戏漫画\Android-JM-Lite\test\ref_video\icon_art_big.png"
 art_big.save(PREV)
 print("放大检查图:", PREV)

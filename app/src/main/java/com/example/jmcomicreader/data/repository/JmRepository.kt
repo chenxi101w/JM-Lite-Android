@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.data.repository
+package com.example.jmreader.data.repository
 
 import com.example.jmreader.data.local.AppDatabase
 import com.example.jmreader.data.local.Book
@@ -7,17 +7,7 @@ import com.example.jmreader.data.local.Download
 import com.example.jmreader.data.local.SearchHistory
 import com.example.jmreader.data.local.SearchHistoryAgg
 import com.example.jmreader.data.local.SystemConfig
-import com.example.jmreader.data.api.JmApiClient
-import android.util.Log
-import com.example.jmreader.JmComicApplication
-import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.util.concurrent.TimeUnit
 
 /**
  * 统一数据入口：桥接 Python 抓取层与本地 Room 数据库。
@@ -34,7 +24,7 @@ import java.util.concurrent.TimeUnit
  */
 class JmRepository(
     db: AppDatabase,
-    private val cacheDir: String,
+    cacheDir: String,
     private val saveDir: String
 ) {
     private val bookDao = db.bookDao()
@@ -42,26 +32,21 @@ class JmRepository(
 
     // ── 进程级内存缓存 ─────────────────────────────────────────
 
-    /** 封面内存缓存（避免 Lazy 列表滚动回收后回看时的空白闪烁 + 跳过 Python 调用）。 */
-    private val coverMemCache = ConcurrentHashMap<String, String>()
-    private val COVER_MEM_MAX = 600
-
-    /** 详情/章节内存缓存：避免「从详情点作者/标签搜索后返回」或「从搜索/书架重新点进同一本」时重复联网拉详情。 */
-    private val detailCache = ConcurrentHashMap<Int, Pair<Book, List<Chapter>>>()
-
-    private fun coverMemPut(url: String, path: String) {
-        coverMemCache[url] = path
-        if (coverMemCache.size > COVER_MEM_MAX) {
-            val it = coverMemCache.keys.iterator()
-            var drop = coverMemCache.size / 2
-            while (it.hasNext() && drop-- > 0) it.remove()
-        }
+    /**
+     * 详情/章节内存缓存：避免「从详情点作者/标签搜索后返回」或「从搜索/书架重新点进同一本」时重复联网拉详情。
+     * v2.0.2：改为 LRU（上限 12 本）—— 原来是 ConcurrentHashMap 无上限，长会话下每开一本就永久留一份
+     * 章节列表，属于持续增长的内存泄漏。
+     */
+    private val detailCache = object : LinkedHashMap<Int, Pair<Book, List<Chapter>>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Pair<Book, List<Chapter>>>?): Boolean =
+            size > DETAIL_MEM_MAX
     }
+    private val detailCacheLock = Any()
+    private val DETAIL_MEM_MAX = 12
 
-    private fun invalidateDetail(id: Int) { detailCache.remove(id) }
-
-    /** 仅当内存缓存命中时返回路径（不触发 IO），供 UI 同步预填，避免回滚列表时的重新加载闪烁。 */
-    fun cachedCoverPath(imgUrl: String): String? = coverMemCache[imgUrl]
+    private fun invalidateDetail(id: Int) {
+        synchronized(detailCacheLock) { detailCache.remove(id) }
+    }
 
     // ── 子模块（单一职责）──────────────────────────────────────
 
@@ -137,111 +122,23 @@ class JmRepository(
         tagsLogic: String = "or",
         tagsJson: String = "",
     ): List<Book> {
-        // ── v1.1.0 提速：优先走同源 JSON 接口，绕开 Python ──
-        // 旧链路 Kotlin → Chaquopy → Python → jmcomic 抓 HTML → 解析 DOM；
-        // 新链路 Kotlin → OkHttp → JSON，搜索快一个数量级。
-        //
-        // 保守启用条件：仅「纯关键词 + 默认排序/时间 + 无标签条件」走接口。
-        // 排序(orderBy/时间 time)与标签(tagsJson)的接口参数枚举尚未逐一验证，
-        // 故这些场景继续走 Python，避免行为不一致。
-        // 需要整体回退时把 USE_API_SEARCH 置 false 即可（或删掉本段）。
-        if (mode == "keyword" &&
-            tagsJson.isBlank() &&
-            orderBy == "mr" &&
-            time == "a"
-        ) {
-            // v1.2.1：耗时采样已移除（原 SearchPerfLog 记录，仅用于提速验证）
-            val viaApiRun = runCatching { JmApiClient.search(keyword, page) }
-            // v1.3.2：原来用 `.getOrNull()` 把异常静默吞掉，线上只能看到"搜索无反应"，
-            // 排查时完全无从下手。这里把异常打出来。
-            viaApiRun.exceptionOrNull()?.let {
-                Log.w("JmRepository", "JSON 接口搜索异常：${it.javaClass.simpleName}: ${it.message}", it)
-            }
-            val viaApi = viaApiRun.getOrNull()
-            if (!viaApi.isNullOrEmpty()) {
-                return viaApi
-            }
-            // 接口不可用（离线 / 线路全挂 / 协议变更）→ 走 BookLibrary 兜底
-            Log.w("JmRepository", "JSON 接口搜索无结果，回退 BookLibrary 链路")
-        }
+        // v2.0.2：只保留 BookLibrary 一条链路。
+        // 原实现先自己调一次 JmApiClient.search，空结果再交给 BookLibrary ——
+        // 后者内部又调一次同样的接口（还会为排序再回落 mr），**零结果搜索要发 2~3 次重复请求**。
+        // 现在接口调用、排序回落、异常日志全部由 BookLibrary 统一负责。
         return library.search(keyword, mode, page, orderBy, time, tagsLogic, tagsJson)
     }
 
     /** 取详情；forceRefresh=false 且内存已缓存则直接返回，跳过联网。 */
     suspend fun getDetailCached(albumId: Int, forceRefresh: Boolean = false): Pair<Book, List<Chapter>> {
-        if (!forceRefresh) detailCache[albumId]?.let { return it }
+        if (!forceRefresh) synchronized(detailCacheLock) { detailCache[albumId] }?.let { return it }
         val d = library.getDetail(albumId)
-        detailCache[albumId] = d
+        synchronized(detailCacheLock) { detailCache[albumId] = d }
         return d
     }
 
     suspend fun getDetail(albumId: Int): Pair<Book, List<Chapter>> = library.getDetail(albumId)
     suspend fun getLocalDetail(bookId: Int): Pair<Book, List<Chapter>>? = library.getLocalDetail(bookId)
-
-    /**
-     * 下载并缓存单张图片，返回本地文件路径（v1.4.0 改为纯原生 OkHttp）。
-     *
-     * 原来走 `PythonBridge.imageToFile`（Chaquopy）；现在：
-     *  1) 内存缓存命中直接返回；
-     *  2) 磁盘缓存命中直接返回（不联网、不重新下载）；
-     *  3) 否则 OkHttp 下载到 `{cacheDir}/img/{md5(url)}.{ext}，再落盘返回。
-     *
-     * 用 MD5 作文件名：URL 稳定 → 文件名稳定 → 天然完成 resume-skip；
-     * 同一张封面在列表里出现几十次也只下载一次。
-     */
-    suspend fun loadImage(imgUrl: String): String {
-        if (imgUrl.isBlank()) return ""
-        // 1) 内存缓存
-        coverMemCache[imgUrl]?.let { if (java.io.File(it).isFile) return it }
-
-        // 2) 磁盘缓存
-        val target = imageCacheFile(imgUrl)
-        if (target.isFile && target.length() > 0L) {
-            coverMemPut(imgUrl, target.absolutePath)
-            return target.absolutePath
-        }
-
-        // 3) 下载
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val client = OkHttpClient.Builder()
-                    .connectTimeout(15, TimeUnit.SECONDS)
-                    .readTimeout(30, TimeUnit.SECONDS)
-                    .build()
-                val req = Request.Builder()
-                    .url(imgUrl)
-                    .header("User-Agent", IMG_UA)
-                    .header("Referer", "https://18comic.vip/")
-                    .build()
-                client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                    val bytes = resp.body?.bytes() ?: error("空响应体")
-                    if (bytes.isEmpty()) error("内容为空")
-                    target.parentFile?.mkdirs()
-                    target.writeBytes(bytes)
-                }
-            }.onFailure {
-                Log.w("JmRepository", "图片下载失败 $imgUrl：${it.message}")
-                // 失败时若已有旧文件（可能被覆盖写坏），删掉避免返回坏图
-                runCatching { if (target.isFile) target.delete() }
-            }
-        }
-        // 无论成功失败都返回路径：调用方（Coil/Image）会自行处理加载失败
-        val path = if (target.isFile && target.length() > 0L) target.absolutePath else ""
-        if (path.isNotEmpty()) coverMemPut(imgUrl, path)
-        return path
-    }
-
-    /** 图片缓存文件路径：`{cacheDir}/img/{md5(url)}.{ext}`。 */
-    private fun imageCacheFile(imgUrl: String): java.io.File {
-        val md5 = java.security.MessageDigest.getInstance("MD5")
-            .digest(imgUrl.toByteArray())
-            .joinToString("") { "%02x".format(it) }
-        // 从扩展名推断（jpg/webp/png），无扩展名则按 webp（JM 图片多为 webp）
-        val ext = imgUrl.substringBefore('?').substringAfterLast('.', "").lowercase()
-            .takeIf { it in setOf("jpg", "jpeg", "png", "webp", "gif") } ?: "webp"
-        return java.io.File(java.io.File(cacheDir, "img"), "$md5.$ext")
-    }
 
     fun filterSearchResults(
         results: List<Book>,
@@ -273,6 +170,9 @@ class JmRepository(
     // ── 下载 ──────────────────────────────────────────────────
 
     suspend fun downloadAlbum(albumId: Int) = downloads.downloadAlbum(albumId)
+
+    /** 等待下载进入终态（入队即返回的 downloadAlbum 之上补一个可等待的完成信号）。 */
+    suspend fun awaitDownload(albumId: Int): Boolean = downloads.awaitCompletion(albumId)
 
     /** 手动重下（force=true）：正在下载的先取消再重新入队。 */
     suspend fun redownload(albumId: Int) = downloads.redownload(albumId)
@@ -388,10 +288,4 @@ class JmRepository(
         preferred: Set<String>
     ): List<Book> = library.sortLibraryBooks(books, sortMode, unfinishedFirst, preferred)
 
-    private companion object {
-        /** 图片请求 UA（v1.4.0：随 Chaquopy 移除后，封面下载改由原生 OkHttp 发起）。 */
-        const val IMG_UA =
-            "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) " +
-                "Chrome/120 Mobile Safari/537.36"
-    }
 }

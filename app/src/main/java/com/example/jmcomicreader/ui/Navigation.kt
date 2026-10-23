@@ -10,7 +10,6 @@ import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.EnterTransition
@@ -21,6 +20,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -35,6 +35,8 @@ import com.example.jmreader.ui.reader.ReaderScreen
 import com.example.jmreader.ui.search.SearchViewModel
 import com.example.jmreader.ui.settings.SettingsGroupScreen
 import com.example.jmreader.ui.settings.SettingsScreen
+import com.example.jmreader.ui.theme.JmMotion
+import com.example.jmreader.ui.theme.motionDuration
 
 /** 路由定义。 */
 object Routes {
@@ -112,6 +114,10 @@ private fun androidx.compose.animation.AnimatedContentTransitionScope<androidx.n
 @Composable
 fun AppNavHost(factory: JmViewModelFactory, startRoute: String = Routes.SEARCH) {
     val nav = rememberNavController()
+    // 动效规范：系统「关闭动画」（ANIMATOR_DURATION_SCALE=0）时一切转场时长归零。
+    // ⚠️ transition lambda 不是 @Composable，不能在里面调 LocalContext.current，
+    //    必须在组合期取好 context 传进去（motionDuration 是非 Composable 函数）。
+    val navContext = LocalContext.current
     // 搜索页 ViewModel 提升到 Activity 作用域：切底部导航时不被销毁，保留结果/输入/滚动位置。
     val searchVm: SearchViewModel = viewModel(factory = factory)
     // 书架 ViewModel 同样提升到 NavHost 作用域：切走再回不重建、不重扫列表。
@@ -140,18 +146,20 @@ fun AppNavHost(factory: JmViewModelFactory, startRoute: String = Routes.SEARCH) 
         // 详情页在下面单独覆盖。
         enterTransition = {
             if (isTabSwitch()) EnterTransition.None
-            else fadeIn(tween(190))
+            else fadeIn(tween(motionDuration(190, navContext)))
         },
         exitTransition = {
             if (isTabSwitch()) ExitTransition.None
-            else fadeOut(tween(170))
+            else fadeOut(tween(motionDuration(170, navContext)))
         },
         popEnterTransition = {
-            if (isTabSwitch()) EnterTransition.None else fadeIn(tween(220))
+            if (isTabSwitch()) EnterTransition.None
+            else fadeIn(tween(motionDuration(220, navContext)))
         },
         popExitTransition = {
             if (isTabSwitch()) ExitTransition.None
-            else slideOutHorizontally(tween(220)) { full -> full } + fadeOut(tween(220))
+            else slideOutHorizontally(tween(motionDuration(220, navContext))) { full -> full } +
+                fadeOut(tween(motionDuration(220, navContext)))
         }
     ) {
         // 「搜索」页（轻量版发现页 = 纯搜索）：无参 = 底部 Tab 进入；带 q/mode = 历史引用跳转
@@ -195,14 +203,28 @@ fun AppNavHost(factory: JmViewModelFactory, startRoute: String = Routes.SEARCH) 
                 navArgument("albumId") { type = NavType.IntType },
                 navArgument("local") { type = NavType.BoolType; defaultValue = false }
             ),
-            // v1.24.0：**只有详情页保留横滑**（它是真正的"进入下一层"）。
-            // 新页右侧整屏滑入 250ms，旧页左移 1/4 屏做视差；
-            // 返回时当前页向右滑出并渐隐 220ms，上一页淡入。
-            enterTransition = { slideInHorizontally(tween(250)) { full -> full } },
-            exitTransition = { slideOutHorizontally(tween(250)) { full -> -full / 4 } },
-            popEnterTransition = { fadeIn(tween(220)) },
+            // v2.0.4：详情页改为「位移 + 淡入」的共享轴转场（之前只有位移，切换生硬）：
+            // 新页从右侧 1/3 屏滑入并淡入 300ms，旧页左移 1/4 屏做视差；
+            // 返回时当前页右滑 260ms + 淡出，上一页 240ms 淡入。
+            enterTransition = {
+                slideInHorizontally(
+                    tween(motionDuration(300, navContext), easing = JmMotion.EaseDecel)
+                ) { full -> full / 3 } +
+                    fadeIn(tween(motionDuration(220, navContext), easing = JmMotion.EaseDecel))
+            },
+            exitTransition = {
+                slideOutHorizontally(
+                    tween(motionDuration(300, navContext), easing = JmMotion.EaseDecel)
+                ) { full -> -full / 4 } +
+                    fadeOut(tween(motionDuration(180, navContext)))
+            },
+            popEnterTransition = {
+                fadeIn(tween(motionDuration(240, navContext), easing = JmMotion.EaseDecel))
+            },
             popExitTransition = {
-                slideOutHorizontally(tween(220)) { full -> full } + fadeOut(tween(220))
+                slideOutHorizontally(
+                    tween(motionDuration(260, navContext), easing = JmMotion.EaseAccel)
+                ) { full -> full } + fadeOut(tween(motionDuration(180, navContext)))
             }
         ) {
             val albumId = it.arguments?.getInt("albumId") ?: 0
@@ -211,11 +233,25 @@ fun AppNavHost(factory: JmViewModelFactory, startRoute: String = Routes.SEARCH) 
         }
         composable(
             Routes.READER,
-            // v1.24.0：全屏看图**不要位移** —— 横向滑动会让画面晃眼，纯淡入。
-            enterTransition = { fadeIn(tween(160)) },
-            exitTransition = { fadeOut(tween(140)) },
-            popEnterTransition = { fadeIn(tween(160)) },
-            popExitTransition = { fadeOut(tween(140)) },
+            // v2.0.4：全屏看图不要位移；淡入 + 极轻缩放（0.97→1）更像「画面浮现」。
+            enterTransition = {
+                fadeIn(tween(motionDuration(220, navContext), easing = JmMotion.EaseDecel)) +
+                    scaleIn(
+                        tween(motionDuration(220, navContext), easing = JmMotion.EaseDecel),
+                        initialScale = 0.97f
+                    )
+            },
+            exitTransition = { fadeOut(tween(motionDuration(160, navContext))) },
+            popEnterTransition = {
+                fadeIn(tween(motionDuration(200, navContext), easing = JmMotion.EaseDecel))
+            },
+            popExitTransition = {
+                fadeOut(tween(motionDuration(140, navContext))) +
+                    scaleOut(
+                        tween(motionDuration(180, navContext), easing = JmMotion.EaseAccel),
+                        targetScale = 0.98f
+                    )
+            },
             arguments = listOf(
                 navArgument("bookId") { type = NavType.IntType },
                 navArgument("photoId") { type = NavType.IntType },

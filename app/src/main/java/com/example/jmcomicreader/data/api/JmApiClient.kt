@@ -164,7 +164,8 @@ internal object JmApiClient {
                     append("https://").append(host).append('/').append(path).append('?')
                     val query = LinkedHashMap<String, String>()
                     query.putAll(params)
-                    query["lang"] = "TW"
+                    // v2.0.6：接口语言改简体中文（原 lang=TW 会让标签/标题返回繁体）。
+                    query["lang"] = "CN"
                     append(
                         query.entries.joinToString("&") { (k, v) ->
                             "${enc(k)}=${enc(v)}"
@@ -385,7 +386,7 @@ internal object JmApiClient {
                 append("id=").append(photoId)
                 append("&mode=vertical&page=0&app_img_shunt=1&express=off")
                 append("&v=").append(time)
-                append("&lang=TW")
+                append("&lang=CN")
             }
             val result = runCatching {
                 val req = Request.Builder()

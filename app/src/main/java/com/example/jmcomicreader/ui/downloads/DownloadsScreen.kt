@@ -10,27 +10,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -41,7 +46,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -52,8 +59,14 @@ import com.example.jmreader.data.repository.DownloadProgress
 import com.example.jmreader.ui.JmViewModelFactory
 import com.example.jmreader.ui.MainScaffold
 import com.example.jmreader.ui.Routes
+import com.example.jmreader.ui.components.BackToTopButton
+import com.example.jmreader.ui.components.EmptyState
+import com.example.jmreader.ui.theme.jmEnter
+import com.example.jmreader.ui.theme.JmSpace
 import com.example.jmreader.ui.topLevelRouteOf
 import com.example.jmreader.util.formatSpeed
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun DownloadsScreen(nav: NavController, factory: JmViewModelFactory) {
@@ -106,7 +119,7 @@ fun DownloadsScreen(nav: NavController, factory: JmViewModelFactory) {
             // 故改为带文字的填充按钮，与右侧「清空历史」区分开。
             FilledTonalButton(
                 onClick = { showJmDialog = true },
-                contentPadding = PaddingValues(horizontal = 10.dp)
+                contentPadding = PaddingValues(horizontal = 12.dp)   // D8：10→12
             ) {
                 Icon(
                     Icons.Filled.Add,
@@ -123,56 +136,68 @@ fun DownloadsScreen(nav: NavController, factory: JmViewModelFactory) {
             }
         }
     ) { padding ->
+        // 20261019 规范 §1.5④：外层不再加 16dp padding，边距归 LazyColumn contentPadding
+        // （h16 v8，滚动到边缘时卡片不被裁）；回顶按钮需要监听列表滚动。
+        val listState = rememberLazyListState()
+        val scope = rememberCoroutineScope()
+        val showBackTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
         Column(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
-                .padding(12.dp)
         ) {
             if (rows.isEmpty()) {
-                // 原文案「去搜索页下载漫画吧」是 4.1.0 之前的旧引导：搜索页早已没有 JM 号入口，
-                // 属于误导；改为直接把 JM 号下载的入口摆在空状态里。
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        "暂无下载任务",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    FilledTonalButton(onClick = { showJmDialog = true }) {
-                        Icon(
-                            Icons.Filled.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("用 JM 号下载")
-                    }
-                    Text(
-                        "也可以在发现页找到漫画后下载",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 10.dp)
-                    )
+                // 视觉规范 D9：空态换 EmptyState 组件承载（图标 CloudDownload 40dp），三页空态一个语言
+                EmptyState(
+                    icon = Icons.Filled.CloudDownload,
+                    title = "暂无下载任务",
+                    hint = "也可以在发现页找到漫画后下载",
+                    actionLabel = "用 JM 号下载",
+                    action = { showJmDialog = true }
+                )
+            }
+            // 动效规范 §2.7④：下载列表条目进场（首拨 600ms 后关闭，追加不重播）
+            val entranceOn = remember(rows.firstOrNull()?.download?.bookId) { mutableStateOf(true) }
+            LaunchedEffect(rows.firstOrNull()?.download?.bookId) {
+                if (rows.isNotEmpty()) {
+                    delay(600)
+                    entranceOn.value = false
                 }
             }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(rows, key = { it.download.bookId }, contentType = { "download" }) { row ->
-                    DownloadCard(
-                        dl = row.download,
-                        title = row.title,
-                        vm = vm,
-                        onCancelDelete = { pendingDelete = row.download.bookId },
-                        onRedownload = { vm.redownload(row.download.bookId) },
-                        local = row.local,
-                        queuePos = queueOrder[row.download.bookId]
-                    )
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    // 20261019 规范 §1.5④：contentPadding h16 v8 + spacedBy 8（对齐参考 DownloadScreen.kt:155-163）
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(
+                        rows,
+                        key = { _, r -> r.download.bookId },
+                        contentType = { _, _ -> "download" }
+                    ) { i, row ->
+                        Box(Modifier.jmEnter(i, entranceOn.value)) {
+                            DownloadCard(
+                                dl = row.download,
+                                title = row.title,
+                                vm = vm,
+                                onCancelDelete = { pendingDelete = row.download.bookId },
+                                onRedownload = { vm.redownload(row.download.bookId) },
+                                local = row.local,
+                                queuePos = queueOrder[row.download.bookId]
+                            )
+                        }
+                    }
                 }
+                // 20261019 规范 §1.8：下载列表挂回顶按钮（右下 16dp）
+                BackToTopButton(
+                    visible = showBackTop,
+                    onClick = { scope.launch { listState.scrollToItem(0) } },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp)
+                )
             }
         }
     }
@@ -308,18 +333,30 @@ private fun DownloadCard(
         "QUEUED" -> MaterialTheme.colorScheme.outline
         else -> MaterialTheme.colorScheme.primary
     }
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+    val trackColor = MaterialTheme.colorScheme.outlineVariant   // D7：去魔法透明度，统一描边层灰
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 12.dp)) {
+    // 20261019 规范 §1.5③：Card → Surface（圆角 12dp、零 elevation）。
+    // 下载中 = primaryContainer @30% 浅紫提示底（参考原值，与冷白不冲突）；其余 = surface。
+    // ⚠️ 64dp 3:4 小封面：Download 实体/DownloadRow 均无 coverUrl 字段，补封面需要
+    //    数据层或 VM 改动（超出本次「布局重构不动数据层」铁律），暂缺 —— 见交付说明。
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = if (dl.status == "DOWNLOADING") MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+        else MaterialTheme.colorScheme.surface
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {   // §1.5④：行内 padding 12dp（原 16/8/12/12）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
+                    // §1.5②：信息三行制 —— 标题 titleSmall Bold 单行省略（原 titleMedium 2 行）
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     color = if (local) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.error,   // 不在本地：标题标红
                     modifier = Modifier.weight(1f)
@@ -329,19 +366,19 @@ private fun DownloadCard(
                 // 除了「取消并删除」就无路可走（用户反馈「失败的、长时间无进度的要能续下」）。
                 // 续下走的是 Python 断点续传：已下载的图片会跳过，不会从头再来。
                 if (dl.status == "DONE" || dl.status == "FAILED" || dl.status == "QUEUED") {
-                    IconButton(onClick = onRedownload, modifier = Modifier.size(38.dp)) {
+                    IconButton(onClick = onRedownload, modifier = Modifier.size(40.dp)) {   // D3：38→40
                         Icon(
                             Icons.Filled.Refresh,
                             contentDescription = if (dl.status == "DONE") "重新下载" else "继续下载",
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(20.dp)   // D4：19→20
                         )
                     }
                 }
-                IconButton(onClick = onCancelDelete, modifier = Modifier.size(38.dp)) {
+                IconButton(onClick = onCancelDelete, modifier = Modifier.size(40.dp)) {     // D3
                     Icon(
                         Icons.Filled.Close,
                         contentDescription = "取消并删除",
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(20.dp)   // D4
                     )
                 }
             }
@@ -367,7 +404,7 @@ private fun DownloadCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 9.dp, end = 8.dp),
+                        .padding(top = 8.dp, end = 8.dp),   // D5：9→8
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     LinearProgressIndicator(
@@ -375,7 +412,7 @@ private fun DownloadCard(
                         modifier = Modifier
                             .weight(1f)
                             .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp)),
+                            .clip(RoundedCornerShape(50)),   // D6：3dp → 50%（细条胶囊表达）
                         color = barColor,
                         trackColor = trackColor,
                         strokeCap = StrokeCap.Round

@@ -1,8 +1,8 @@
 from PIL import Image, ImageDraw
 from collections import deque
 
-SRC = r"D:\code\CODE\AI-Android\game\JM\app\src\main\res\drawable-nodpi\ic_launcher_preview.png"
-PRE = r"D:\code\CODE\AI-Android\game\JM\test\ref_video\icon_options.png"
+SRC = r"D:\code\02-游戏漫画\Android-JM-Lite\app\src\main\res\drawable-nodpi\ic_launcher_preview.png"
+PRE = r"D:\code\02-游戏漫画\Android-JM-Lite\test\ref_video\icon_options.png"
 
 im = Image.open(SRC).convert("RGBA")
 W, H = im.size
@@ -68,6 +68,6 @@ for i, p in enumerate((p0, pA, pB)):
     out.paste(p, (i * (280 + 20), 0))
 out.save(PRE)
 print("选项图:", PRE, out.size)
-A.save(r"D:\code\CODE\AI-Android\game\JM\test\ref_video\icon_optA.png")
-B.save(r"D:\code\CODE\AI-Android\game\JM\test\ref_video\icon_optB.png")
+A.save(r"D:\code\02-游戏漫画\Android-JM-Lite\test\ref_video\icon_optA.png")
+B.save(r"D:\code\02-游戏漫画\Android-JM-Lite\test\ref_video\icon_optB.png")
 print("A/B 单图已存")

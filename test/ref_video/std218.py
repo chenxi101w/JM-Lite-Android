@@ -1,6 +1,6 @@
 import io, os, shutil
 
-A = r"D:\code\CODE\AI-Documents"
+A = r"D:\code\AI-Documents"
 STD = os.path.join(A, "Standard")
 ARC = os.path.join(A, "_archive", "standard-history")
 

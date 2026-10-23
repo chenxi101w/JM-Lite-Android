@@ -1,6 +1,6 @@
 import io
 
-PATH = r"D:\code\CODE\AI-Android\game\JM\app\src\main\java\com\example\jmcomicreader\ui\MainScaffold.kt"
+PATH = r"D:\code\02-游戏漫画\Android-JM-Lite\app\src\main\java\com\example\jmcomicreader\ui\MainScaffold.kt"
 with io.open(PATH, encoding="utf-8") as f:
     lines = f.readlines()
 

@@ -1,6 +1,6 @@
 import io, os, shutil
 
-A = r"D:\code\CODE\AI-Documents"
+A = r"D:\code\AI-Documents"
 STD = os.path.join(A, "Standard")
 ARC = os.path.join(A, "_archive", "standard-history")
 
@@ -41,7 +41,7 @@ line = ("2026-10-16 2.17  **新增 §4.3「AI 改不到的规则载体要落盘 
         "必须①把现状快照与待改点落盘到 `Standard/app-level-instructions/`；②在回复里显式提醒用户去应用设置修改（写清改哪处、建议改成什么）；"
         "③不得因改不到就沉默或只在对话里顺带一句。判定：只说了「改不了」没落盘、或落了盘没提醒 = 未遵守。"
         "**起因：用户「这种设置里面难改的，你就先找个地方记下来内容，同时提醒我改」——且当天文档体系从 `AI-Windows/AI-Documents` 迁到 "
-        "`D:\\code\\CODE\\AI-Documents`，应用内写死的旧绝对路径只能靠人工同步，AI 不做记录+提醒就无人知晓。** 配套新建 "
+        "`D:\\code\\AI-Documents`，应用内写死的旧绝对路径只能靠人工同步，AI 不做记录+提醒就无人知晓。** 配套新建 "
         "`Standard/app-level-instructions/`（README + WorkBuddy.md 快照；Qoder 待补）\n")
 assert anchor in r
 r = r.replace(anchor, line + anchor, 1)
@@ -59,8 +59,8 @@ u = u.replace(
     "| `Standard/app-level-instructions/` | **各 agent 应用内自定义指令 / Rules 的落盘快照**（WorkBuddy / Qoder）。这些指令不在磁盘上、AI 改不到，"
     "故此目录用于**记录现状 + 标注待改点**，并在发现需变更时提醒用户去应用设置修改（准则 §4.3） |", 1)
 u = u.replace(
-    "| 想查某个技术点 / 技能实现 | `Knowledge/` 下对应条目 |",
-    "| 想查某个技术点 / 技能实现 | `Knowledge/` 下对应条目 |\n"
+    "| 想查某个技术点 / 技能实现 | `知识/` 下对应条目 |",
+    "| 想查某个技术点 / 技能实现 | `知识/` 下对应条目 |\n"
     "| **想确知 app 级自定义指令写了什么 / 有哪些待改** | `Standard/app-level-instructions/` |", 1)
 io.open(use, "w", encoding="utf-8", newline="\n").write(u)
 print("④ 使用说明.md 已同步（版本号 2.17 + 新增目录登记）")

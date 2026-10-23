@@ -138,7 +138,7 @@ class SettingsViewModel(
     val theme: StateFlow<String> = _theme
 
     /** 主题风格（v5.0.0）：ink 墨夜沉浸 / paper 纸感暖橘 / neon 霓虹紫夜。 */
-    private val _themeStyle = MutableStateFlow(prefs.getString("theme_style", "ink") ?: "ink")
+    private val _themeStyle = MutableStateFlow(prefs.getString("theme_style", "clean") ?: "clean")
     val themeStyle: StateFlow<String> = _themeStyle.asStateFlow()
 
     /** 应用图标变体（v5.0.x）：default / alt1 / alt2。 */

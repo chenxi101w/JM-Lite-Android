@@ -124,7 +124,7 @@ fun AuroraHeroCard(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(16.dp),   // A1：26→16（圆角档；十二色 blob 背景豁免不动，见 A7）
         color = scheme.surfaceVariant.copy(alpha = 0.5f),
         tonalElevation = 0.dp
     ) {
@@ -132,7 +132,7 @@ fun AuroraHeroCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(206.dp)
-                .clip(RoundedCornerShape(26.dp))
+                .clip(RoundedCornerShape(16.dp))   // A1：26→16
         ) {
             // ── ① 模糊色块漂移背景 ──
             Box(
@@ -168,7 +168,7 @@ fun AuroraHeroCard(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                    .padding(horizontal = 16.dp, vertical = 16.dp),   // A3：18→16（栅格）
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -200,11 +200,11 @@ fun AuroraHeroCard(
                                 rotationY = turn * 360f
                                 rotationX = 5f
                             }
-                            .clip(RoundedCornerShape(22.dp))
+                            .clip(RoundedCornerShape(16.dp))   // A2：22→16（圆角档）
                     ) {
                         Surface(
                             modifier = Modifier.fillMaxSize(),
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(16.dp),   // A2：22→16
                             color = scheme.surface.copy(alpha = 0.22f)
                         ) {}
                         Image(
@@ -266,7 +266,7 @@ fun AuroraHeroCard(
                     )
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))   // A4：10→8（栅格）
                 // 文案改用主题色：背景已从「深紫卡」改成主题表面色，白字会看不见
                 Text(
                     text = title,
@@ -291,7 +291,7 @@ fun AuroraHeroCard(
                         text = version,
                         style = MaterialTheme.typography.labelSmall,
                         color = scheme.primary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)   // A5：10/3 → 12/4
                     )
                 }
             }

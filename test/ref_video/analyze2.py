@@ -1,6 +1,6 @@
 import os, glob
 from PIL import Image
-D = r"D:\code\CODE\AI-Android\game\JM\test\ref_video\seq_v2"
+D = r"D:\code\02-游戏漫画\Android-JM-Lite\test\ref_video\seq_v2"
 files = sorted(glob.glob(os.path.join(D, "*.png")))
 prev = None
 print(" t(s) | 暗像素数 | y重心 | x簇")

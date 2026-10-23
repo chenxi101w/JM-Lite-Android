@@ -12,6 +12,7 @@ import com.example.jmreader.ui.MainScaffold
 import com.example.jmreader.ui.Routes
 import com.example.jmreader.ui.search.SearchBody
 import com.example.jmreader.ui.search.SearchViewModel
+import com.example.jmreader.ui.theme.JmSpace
 import com.example.jmreader.ui.topLevelRouteOf
 
 /**
@@ -39,9 +40,11 @@ fun DiscoverScreen(
                 .fillMaxSize()
         ) {
             SearchBody(
-                // v1.1.6：顶部间距 12dp → 2dp，搜索栏整体上移（原位置离状态栏偏空）；
-                // 底部保持 12dp，避免结果列表贴住底部导航。
-                padding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp),
+                // 20261019 布局重构规范 §1.1①：页边距 16 → 20（JmSpace.pageLg，对齐参考）；
+                // top 4 / bottom 12 保持（底部避让底栏）。
+                padding = PaddingValues(
+                    start = JmSpace.pageLg, end = JmSpace.pageLg, top = 4.dp, bottom = 12.dp
+                ),
                 nav = nav,
                 vm = searchVm,
                 // v1.2.2：不再按 mode 丢弃 query ——

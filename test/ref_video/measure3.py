@@ -1,7 +1,7 @@
 import os
 from PIL import Image
 
-im = Image.open(r"D:\code\CODE\AI-Android\game\JM\test\ref_video\frames_v1\f_01.png").convert("RGB")
+im = Image.open(r"D:\code\02-游戏漫画\Android-JM-Lite\test\ref_video\frames_v1\f_01.png").convert("RGB")
 px = im.load(); W, H = im.size
 
 def lum(p): return (p[0]*299 + p[1]*587 + p[2]*114)//1000

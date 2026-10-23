@@ -27,7 +27,14 @@ import com.example.jmreader.ui.ShowHintsState
 import com.example.jmreader.ui.theme.JMComicTheme
 import com.example.jmreader.ui.theme.ThemeState
 import com.example.jmreader.ui.theme.themeBackground
+import com.example.jmreader.ui.splash.JmSplash
 import com.example.jmreader.util.AppIconManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 
 class MainActivity : ComponentActivity() {
     /** 通知点击起始路由（""=落地默认页，v6.1.0 起为书架；"library"=书架）。字段级状态，onNewIntent 可更新。 */
@@ -42,7 +49,7 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("jmcomic_prefs", Context.MODE_PRIVATE)
         // ── 从持久化配置初始化全局主题状态 ──
         ThemeState.theme = prefs.getString("theme", "system") ?: "system"
-        ThemeState.themeStyle = prefs.getString("theme_style", "violet") ?: "violet"
+        ThemeState.themeStyle = prefs.getString("theme_style", "clean") ?: "clean"
         ThemeState.nightStart = prefs.getString("night_mode_start", "22:00") ?: "22:00"
         ThemeState.nightEnd = prefs.getString("night_mode_end", "06:00") ?: "06:00"
         // 动态取色：Android 12+ 默认开启，低版本强制关
@@ -97,9 +104,19 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                CompositionLocalProvider(LocalShowHints provides ShowHintsState.enabled) {
-                    key(navRoute) {
-                        AppNavHost(factory = factory, startRoute = navRoute)
+                // 开屏动画：盖在导航之上，2.4s 后淡出（不动导航状态，避免首帧被抢）
+                var splashDone by remember { mutableStateOf(false) }
+                Box(Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalShowHints provides ShowHintsState.enabled) {
+                        key(navRoute) {
+                            AppNavHost(factory = factory, startRoute = navRoute)
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = !splashDone,
+                        exit = fadeOut(tween(260))
+                    ) {
+                        JmSplash(onFinished = { splashDone = true })
                     }
                 }
             }

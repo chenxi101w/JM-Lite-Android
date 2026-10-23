@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PrettyLoader(
     modifier: Modifier = Modifier,
-    size: Dp = 46.dp,
+    size: Dp = 48.dp,   // A6：46→48（栅格）
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)

@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.data.repository
+package com.example.jmreader.data.repository
 
 import android.util.Log
 import com.example.jmreader.data.api.JmApiClient
@@ -71,13 +71,17 @@ class BookLibrary(
         tagsJson: String = "",
     ): List<Book> {
         // v1.4.0：Chaquopy 已移除 → 纯原生。
-        // 只支持「纯关键词」这一档：时间 time 与标签 tagsJson 的接口参数枚举未逐一验证。
-        // v1.28.0：**放开 orderBy**。首页新增排序按钮（最新/最多喜欢/总排名/月排名/周排名），
-        // 不再只放行 mr；取值合法性交给下面的「回落」兜底，而不是在这里一刀切拒掉。
-        if (mode != "keyword" || tagsJson.isNotBlank() || time !in SUPPORTED_TIMES || orderBy !in SUPPORTED_ORDERS) {
+        // v2.0.2 修复：author / tags 模式之前被整条拒掉 → 详情页点作者/标签后「搜不出东西」。
+        // 原生接口只有 search_query，作者名/标签文本本身就是关键词，统一按关键词发即可。
+        // 仍不支持 tagsJson（多标签 with/and 组合），保留拦截并记日志。
+        if (keyword.isBlank() ||
+            tagsJson.isNotBlank() ||
+            time !in SUPPORTED_TIMES ||
+            orderBy !in SUPPORTED_ORDERS
+        ) {
             Log.w(
                 "BookLibrary",
-                "搜索条件暂不支持（mode=$mode orderBy=$orderBy time=$time 有标签=${tagsJson.isNotBlank()}）"
+                "搜索条件暂不支持（keyword=$keyword mode=$mode orderBy=$orderBy time=$time 有标签=${tagsJson.isNotBlank()}）"
             )
             return emptyList()
         }

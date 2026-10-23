@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JM Lite · 新界面方案</title>
+<style>
+  :root{
+    --bg:#F4F2ED;
+    --surface:#FFFFFF;
+    --ink:#171717;
+    --muted:#8C8A85;
+    --line:#E7E3DA;
+    --accent:#D9503F;
+    --accent-soft:#FBEAE7;
+    --chip:#F0EDE7;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:radial-gradient(1200px 600px at 15% 0%, #FBF9F4 0%, var(--bg) 45%, #ECE9E2 100%);
+    color:var(--ink);
+    font-family:"PingFang SC","HarmonyOS Sans SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+    padding:48px 56px 64px;
+  }
+  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:36px}
+  .head h1{font-size:34px;letter-spacing:-.5px}
+  .head h1 span{color:var(--accent)}
+  .head p{color:var(--muted);font-size:14px;line-height:1.7;max-width:620px;margin-top:10px}
+  .tag{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid var(--line);
+       border-radius:999px;background:rgba(255,255,255,.6);font-size:12px;color:var(--muted)}
+  .tag b{color:var(--accent);font-weight:600}
+  .stage{display:flex;gap:34px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+  .col{width:376px}
+  .label{display:flex;align-items:center;justify-content:space-between;margin:0 6px 12px;color:var(--muted);font-size:12px;letter-spacing:.4px}
+  .label b{color:var(--ink);font-size:14px;letter-spacing:0}
+  .phone{
+    width:376px;height:812px;border-radius:44px;background:var(--surface);
+    border:1px solid #DED9CF;box-shadow:0 30px 70px rgba(30,25,18,.16),0 2px 0 rgba(255,255,255,.8) inset;
+    overflow:hidden;position:relative;display:flex;flex-direction:column;
+  }
+  .notch{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:112px;height:26px;border-radius:14px;background:#111}
+  .status{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:12px;font-weight:600}
+  .status .icons{display:flex;gap:6px;align-items:center;opacity:.85}
+  .body{flex:1;overflow:hidden;display:flex;flex-direction:column}
+  .pad{padding:0 20px}
+  .title-row{height:54px;display:flex;align-items:center;justify-content:space-between}
+  .title-row h2{font-size:26px;letter-spacing:-.6px}
+  .title-row .actions{display:flex;gap:12px;color:var(--muted)}
+  .icon{width:22px;height:22px;display:block}
+  .search{
+    height:54px;border-radius:999px;background:var(--chip);display:flex;align-items:center;
+    padding:0 18px;gap:10px;color:#9B9892;font-size:14px;margin:6px 0 14px;
+  }
+  .search .go{margin-left:auto;color:var(--accent)}
+  .chips{display:flex;align-items:center;gap:8px;height:40px;margin-bottom:14px;overflow:hidden}
+  .chip{height:32px;padding:0 14px;border-radius:999px;background:var(--chip);display:flex;align-items:center;
+        font-size:13px;color:#5E5B55;white-space:nowrap}
+  .chip.on{background:#181818;color:#fff;font-weight:600}
+  .sort{margin-left:auto;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:4px;white-space:nowrap}
+  .grid{display:grid;grid-template-columns:1fr 1fr;column-gap:14px;row-gap:20px;padding-bottom:16px}
+  .card .cover{position:relative;width:100%;aspect-ratio:3/4;border-radius:14px;overflow:hidden;background:#E9E5DD;
+               box-shadow:0 2px 8px rgba(30,25,18,.06)}
+  .card .cover img{width:100%;height:100%;object-fit:cover;display:block}
+  .badge{position:absolute;left:8px;top:8px;height:22px;padding:0 8px;border-radius:999px;background:rgba(0,0,0,.6);
+         color:#fff;font-size:10px;display:flex;align-items:center;gap:4px;backdrop-filter:blur(6px)}
+  .card h3{font-size:13.5px;line-height:1.35;margin-top:9px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .card p{font-size:11.5px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nav{
+    height:62px;margin:0 14px 16px;border-radius:22px;background:rgba(255,255,255,.92);
+    border:1px solid var(--line);box-shadow:0 12px 28px rgba(30,25,18,.10);
+    display:flex;align-items:center;justify-content:space-around;backdrop-filter:blur(20px);
+  }
+  .nav .item{display:flex;flex-direction:column;align-items:center;gap:3px;color:#8F8C86;font-size:10.5px;min-width:86px}
+  .nav .item.on{color:#141414;font-weight:600}
+  .nav .dot{width:18px;height:18px;border-radius:6px;background:currentColor;opacity:.9}
+  .list{padding-bottom:14px}
+  .item-row{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
+  .thumb{width:76px;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:#E9E5DD;flex:none}
+  .thumb img{width:100%;height:100%;object-fit:cover}
+  .meta{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
+  .meta h3{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meta .sub{font-size:11.5px;color:var(--muted);margin-top:5px}
+  .bar{height:4px;border-radius:2px;background:#EDEAE3;margin-top:9px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--accent);border-radius:2px}
+  .seg{display:flex;gap:6px;background:var(--chip);padding:4px;border-radius:999px;margin:2px 0 8px}
+  .seg span{flex:1;text-align:center;font-size:12px;color:var(--muted);padding:7px 0;border-radius:999px}
+  .seg span.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .group{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:4px 0;margin-bottom:12px}
+  .grow{display:flex;align-items:center;gap:12px;padding:14px 14px}
+  .gicon{width:34px;height:34px;border-radius:10px;background:var(--chip);display:flex;align-items:center;justify-content:center;font-size:15px}
+  .grow .txt{flex:1}
+  .grow .txt b{display:block;font-size:14px;font-weight:600}
+  .grow .txt small{display:block;font-size:11px;color:var(--muted);margin-top:3px}
+  .grow .val{font-size:12px;color:var(--muted)}
+  .profile{display:flex;align-items:center;gap:14px;padding:6px 2px 16px}
+  .appicon{width:58px;height:58px;border-radius:16px;background:#171717;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;letter-spacing:-1px}
+  .profile h3{font-size:17px;font-weight:700}
+  .profile p{font-size:11.5px;color:var(--muted);margin-top:5px}
+  .notes{margin-top:44px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px;max-width:1180px;margin-left:auto;margin-right:auto}
+  .note{background:rgba(255,255,255,.66);border:1px solid var(--line);border-radius:16px;padding:18px 18px 16px}
+  .note b{display:block;font-size:13px;margin-bottom:8px}
+  .note p{font-size:12px;line-height:1.75;color:var(--muted)}
+  .note em{color:var(--accent);font-style:normal;font-weight:600}
+  .foot{margin-top:28px;text-align:center;font-size:11.5px;color:#A19D95}
+</style>
+</head>
+<body>
+
+<div class="head">
+  <div>
+    <h1>JM Lite <span>·</span> 新界面方案</h1>
+    <p>方向：纸感暖白 + 朱砂红点缀；搜索常驻、分类克制、封面优先。<br>
+       三页统一 20dp 页边距与 3:4 封面比例，底部导航可随滚动收起。</p>
+  </div>
+  <div class="tag"><b>v3 预览</b> 2026-10-22 · 封面为网络占位图</div>
+</div>
+
+<div class="stage">
+
+  <!-- 首页 -->
+  <div class="col">
+    <div class="label"><span>01</span><b>首页 · 发现</b><span>常驻搜索 + 双列封面</span></div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="status"><span>9:41</span><span class="icons">●●● ▮</span></div>
+      <div class="body">
+        <div class="pad">
+          <div class="title-row">
+            <h2>发现</h2>
+            <div class="actions">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
+            </div>
+          </div>
+          <div class="search">
+            <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            搜索漫画、作者或 JM 号
+            <span class="go">搜索</span>
+          </div>
+          <div class="chips">
+            <span class="chip on">全部</span>
+            <span class="chip">悬疑</span>
+            <span class="chip">恋爱</span>
+            <span class="chip">奇幻</span>
+            <span class="sort">最新⌄</span>
+          </div>
+          <div class="grid">
+            <div class="card">
+              <div class="cover"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20a%20young%20witch%20standing%20in%20a%20misty%20forest%2C%20warm%20amber%20light%2C%20detailed%20anime%20art%2C%20no%20text%2C%20portrait&image_size=portrait_4_3"><span class="badge">12 话</span></div>
+              <h3>雾港来信</h3><p>森野千织</p>
+            </div>
+            <div class="card">
+              <div class="cover"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20two%20teenagers%20at%20a%20seaside%20town%20in%20summer%2C%20blue%20sky%2C%20nostalgic%20anime%20style%2C%20no%20text%2C%20portrait&image_size=portrait_4_3"><span class="badge">连载中</span></div>
+              <h3>夏日回声</h3><p>青木遥</p>
+            </div>
+            <div class="card">
+              <div class="cover"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20a%20girl%20in%20a%20space%20suit%20watching%20stars%2C%20purple%20night%20sky%2C%20soft%20glow%2C%20anime%20art%2C%20no%20text%2C%20portrait&image_size=portrait_4_3"><span class="badge">完结</span></div>
+              <h3>星轨旅人</h3><p>月岛凛</p>
+            </div>
+            <div class="card">
+              <div class="cover"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20a%20small%20convenience%20store%20at%20night%2C%20warm%20lights%2C%20rainy%20street%2C%20anime%20style%2C%20no%20text%2C%20portrait&image_size=portrait_4_3"><span class="badge">更新</span></div>
+              <h3>月下便利店</h3><p>小林灯</p>
+            </div>
+            <div class="card">
+              <div class="cover"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20an%20underwater%20library%20with%20a%20diver%2C%20deep%20teal%20tones%2C%20dreamy%20anime%20art%2C%20no%20text%2C%20portrait&image_size=portrait_4_3"><span class="badge">短篇</span></div>
+              <h3>深海图书馆</h3><p>潮见</p>
+            </div>
+            <div class="card">
+              <div class="cover"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20a%20snowy%20train%20crossing%20a%20mountain%20village%2C%20warm%20cabin%20lights%2C%20anime%20art%2C%20no%20text%2C%20portrait&image_size=portrait_4_3"><span class="badge">10 话</span></div>
+              <h3>北境列车</h3><p>雪村透</p>
+            </div>
+          </div>
+        </div>
+        <div style="flex:1"></div>
+        <div class="nav">
+          <div class="item on"><span class="dot"></span>首页</div>
+          <div class="item"><span class="dot" style="background:#CFCBC3;width:16px;height:16px;border-radius:4px"></span>书架</div>
+          <div class="item"><span class="dot" style="background:#CFCBC3;width:16px;height:16px;border-radius:4px"></span>设置</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 书架 -->
+  <div class="col">
+    <div class="label"><span>02</span><b>书架 · 在架</b><span>进度优先，信息克制</span></div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="status"><span>9:41</span><span class="icons">●●● ▮</span></div>
+      <div class="body">
+        <div class="pad">
+          <div class="title-row">
+            <h2>书架 <span style="font-size:13px;color:var(--muted);font-weight:500">12 本</span></h2>
+            <div class="actions">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            </div>
+          </div>
+          <div class="seg"><span class="on">全部</span><span>在读</span><span>已读完</span></div>
+          <div class="list">
+            <div class="item-row">
+              <div class="thumb"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20a%20young%20witch%20standing%20in%20a%20misty%20forest%2C%20warm%20amber%20light%2C%20detailed%20anime%20art%2C%20no%20text%2C%20portrait&image_size=portrait_4_3"></div>
+              <div class="meta"><h3>雾港来信</h3><div class="sub">第 7 话 · 62%</div><div class="bar"><i style="width:62%"></i></div></div>
+            </div>
+            <div class="item-row">
+              <div class="thumb"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20a%20girl%20in%20a%20space%20suit%20watching%20stars%2C%20purple%20night%20sky%2C%20soft%20glow%2C%20anime%20art%2C%20no%20text%2C%20portrait&image_size=portrait_4_3"></div>
+              <div class="meta"><h3>星轨旅人</h3><div class="sub">第 2 话 · 18%</div><div class="bar"><i style="width:18%"></i></div></div>
+            </div>
+            <div class="item-row">
+              <div class="thumb"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20an%20underwater%20library%20with%20a%20diver%2C%20deep%20teal%20tones%2C%20dreamy%20anime%20art%2C%20no%20text%2C%20portrait&image_size=portrait_4_3"></div>
+              <div class="meta"><h3>深海图书馆</h3><div class="sub">已读完 · 共 1 卷</div><div class="bar"><i style="width:100%;background:#9A958B"></i></div></div>
+            </div>
+            <div class="item-row" style="border-bottom:none">
+              <div class="thumb"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20a%20snowy%20train%20crossing%20a%20mountain%20village%2C%20warm%20cabin%20lights%2C%20anime%20art%2C%20no%20text%2C%20portrait&image_size=portrait_4_3"></div>
+              <div class="meta"><h3>北境列车</h3><div class="sub">第 1 话 · 7%</div><div class="bar"><i style="width:7%"></i></div></div>
+            </div>
+          </div>
+        </div>
+        <div style="flex:1"></div>
+        <div class="nav">
+          <div class="item"><span class="dot" style="background:#CFCBC3;width:16px;height:16px;border-radius:4px"></span>首页</div>
+          <div class="item on"><span class="dot"></span>书架</div>
+          <div class="item"><span class="dot" style="background:#CFCBC3;width:16px;height:16px;border-radius:4px"></span>设置</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 设置 -->
+  <div class="col">
+    <div class="label"><span>03</span><b>设置 · 分组</b><span>白卡 + 细描边，无彩色块</span></div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="status"><span>9:41</span><span class="icons">●●● ▮</span></div>
+      <div class="body">
+        <div class="pad">
+          <div class="title-row"><h2>设置</h2></div>
+          <div class="profile">
+            <div class="appicon">JM</div>
+            <div><h3>JM Lite</h3><p>版本 2.0.4（204）</p></div>
+          </div>
+          <div class="group">
+            <div class="grow"><div class="gicon">◐</div><div class="txt"><b>外观</b><small>主题、字体、夜间时段</small></div><div class="val">冷白 ›</div></div>
+            <div class="grow"><div class="gicon">▤</div><div class="txt"><b>书架</b><small>列数、排序、已读完</small></div><div class="val">2 列 ›</div></div>
+          </div>
+          <div class="group">
+            <div class="grow"><div class="gicon">⌕</div><div class="txt"><b>搜索</b><small>排序、屏蔽规则、列数</small></div><div class="val">最新 ›</div></div>
+            <div class="grow"><div class="gicon">▷</div><div class="txt"><b>阅读</b><small>每屏页数、沉浸模式</small></div><div class="val">1 页 ›</div></div>
+          </div>
+          <div class="group">
+            <div class="grow"><div class="gicon">⇣</div><div class="txt"><b>下载</b><small>并发、队列、存储</small></div><div class="val">24 并发 ›</div></div>
+            <div class="grow"><div class="gicon">ⓘ</div><div class="txt"><b>关于</b><small>版本、占用、开源许可</small></div><div class="val">›</div></div>
+          </div>
+          <div style="font-size:11px;color:var(--muted);padding:4px 2px">安装包 19.7 MB · 数据 6.2 MB · 漫画 1.8 GB</div>
+        </div>
+        <div style="flex:1"></div>
+        <div class="nav">
+          <div class="item"><span class="dot" style="background:#CFCBC3;width:16px;height:16px;border-radius:4px"></span>首页</div>
+          <div class="item"><span class="dot" style="background:#CFCBC3;width:16px;height:16px;border-radius:4px"></span>书架</div>
+          <div class="item on"><span class="dot"></span>设置</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="notes">
+  <div class="note"><b>搜索与分类</b><p>搜索栏<em>常驻</em>，不再用右上角放大镜切换；分类一行 chip，排序退成右侧<em>无底色文字</em>「最新 ⌄」，不再和分类抢视觉。</p></div>
+  <div class="note"><b>收放动效</b><p>顶部（标题+搜索+分类）与底部导航共用<em>同一进度</em>；手指从下往上滑收起、往下滑拉出；收起在布局阶段完成，不整页重组。</p></div>
+  <div class="note"><b>视觉基调</b><p>纸感暖白 <em>#F4F2ED</em> + 白卡 + 1px 细描边；唯一强调色朱砂红 <em>#D9503F</em>，只用于进度、当前态和关键 CTA。</p></div>
+</div>
+
+<div class="foot">封面图片为在线生成的占位漫画封面，仅用于预览排版与风格，不代表实际内容。</div>
+
+<script>
+  // 单页模式：URL 加 #home / #library / #settings 时只显示对应手机，便于截图。
+  const only = location.hash.replace('#', '');
+  if (['home', 'library', 'settings'].includes(only)) {
+    document.querySelectorAll('.col').forEach((c, i) => {
+      c.style.display = ['home', 'library', 'settings'][i] === only ? 'block' : 'none';
+    });
+    document.querySelector('.head').style.display = 'none';
+    document.querySelector('.notes').style.display = 'none';
+    document.querySelector('.foot').style.display = 'none';
+    document.querySelector('.stage').style.gap = '0';
+    document.body.style.padding = '18px 0 0';
+    document.body.style.background = '#FFFFFF';
+    document.querySelector('.col').style.margin = '0 auto';
+    document.querySelector('.label').style.display = 'none';
+  }
+</script>
+</body>
+</html>

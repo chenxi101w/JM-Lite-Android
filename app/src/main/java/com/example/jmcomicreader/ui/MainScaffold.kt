@@ -1,13 +1,9 @@
-﻿package com.example.jmreader.ui
+package com.example.jmreader.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -27,11 +23,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -41,6 +33,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.launch
@@ -57,16 +50,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavController
+import com.example.jmreader.ui.theme.JmMotion
+import com.example.jmreader.ui.theme.motionDuration
 import kotlin.math.roundToInt
 
 // ─────────────────────────────────────────────────────────────
@@ -79,12 +73,22 @@ object ShowHintsState {
 }
 
 /**
+ * v2.0.4：顶部头部与底部导航共享的收放进度（0 = 展开，1 = 收起）。
+ *
+ * 传的是 `State` 而不是 Float：页面在**布局阶段**读取它来算高度，
+ * 这样收放动画每帧只触发 layout、不触发整页重组（否则 978 行的搜索页每帧重组必然掉帧）。
+ */
+val LocalBarCollapseProgress = compositionLocalOf<androidx.compose.runtime.State<Float>> {
+    androidx.compose.runtime.mutableStateOf(0f)
+}
+
+/**
  * v6.0.0 MD3 一级页面通用骨架：
  *  - TopAppBar 大标题 + 品牌感（与搜索页 SearchBar 形成对照）
  *  - NavigationBar 含 tonalElevation（MD3 规范：3.dp）+ 窗口 insets 自动内边距
- *  - ExtendedFAB（可收起）悬停在右下角，带阴影与 tonal surface color
  *  - 全屏 edge-to-edge：contentWindowInsets 设为 0，内容自行使用 padding 避开系统栏
  *  - topBarActions 注入（页面专属按钮如分类管理），放 TopAppBar actions 槽
+ *  - v1.32.0：删除可拖动下载悬浮球（下载入口改到首页标题行右侧图标，见 SearchScreen.kt）
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,32 +99,42 @@ fun MainScaffold(
     topBarActions: @Composable RowScope.() -> Unit = {},
     showTopBar: Boolean = false,
     /**
-     * v2.1：默认改为**空** —— 下载入口不再是钉死在右下角的 FAB，
-     * 而是全屏 overlay 层上的**可拖动悬浮球**（[DraggableDownloadFab]）：
-     * 位置随手拖、自动记忆（SharedPreferences）、点击进下载管理。
-     * 需要页面专属 FAB 的仍可传此参数（如设置页传空）。
+     * v1.32.0：默认**空**。可拖动下载悬浮球已删除（下载入口迁到首页标题行右侧
+     * 的下载图标）。保留此参数以兼容 DownloadsScreen / SettingsScreen 的既有传参。
      */
     fab: @Composable () -> Unit = {},
     content: @Composable (padding: androidx.compose.foundation.layout.PaddingValues) -> Unit
 ) {
-    // v1.27.1：底栏收放只挂在**书架 / 搜索**两个内容页（设置页与详情页常驻）
-    val barCollapsible = currentRoute == Routes.LIBRARY || currentRoute == Routes.SEARCH
-    // 底栏「滑出度」：0 = 完全可见，1 = 完全滑出屏幕下方。
-    // ⚠️ 用**平移**而不是改高度 —— v1.27.0 改高度把点击区也压成 0，导致点不了。
-    val tabHide = remember { Animatable(0f) }
-    val tabDir = remember { mutableIntStateOf(0) }
+    // v2.0.4：所有带底栏的一级页都允许收放（首页 / 书架 / 设置），不再只在首页和书架生效。
+    val barCollapsible = currentRoute == Routes.LIBRARY || currentRoute == Routes.SEARCH ||
+        currentRoute == Routes.SETTINGS
+    // 动效规范：收放时长同样走 motionDuration —— 系统「关闭动画」时归零。
+    // ⚠️ 组合期取好 context：animateTo 的回调不在 Composable 作用域内执行。
+    val barCtx = androidx.compose.ui.platform.LocalContext.current
+    /**
+     * v2.0.4：顶部头部与底部导航**共用一份收放进度**（0=展开，1=收起）。
+     * 之前两处各写一套 NestedScrollConnection、阈值还不同（搜索 6px / 底栏 48px），
+     * 手指一动顶部收了、底栏不动，手感必然割裂。
+     */
+    val collapse = remember { Animatable(0f) }
+    val collapseDir = remember { mutableIntStateOf(0) }
     val outerScope = rememberCoroutineScope()
+    /**
+     * v2.0.5：导航完全收起后释放底部留白，让漫画区域铺满整屏。
+     * 用 derivedStateOf 只在「跨过 99.5%」时翻转一次，避免收放动画每帧触发整页重组。
+     */
+    val navFullyHidden by remember {
+        androidx.compose.runtime.derivedStateOf { collapse.value > 0.995f }
+    }
     // 「刚进去时是拉起的」：切页（含 Tab 切换）一律复位成完全可见
     LaunchedEffect(currentRoute) {
-        tabHide.snapTo(0f)
-        tabDir.intValue = 0
+        collapse.snapTo(0f)
+        collapseDir.intValue = 0
     }
-    // 底栏占位总高 = 胶囊 56dp + 底边距（实测 15dp，系统导航栏更大时取系统值）。
-    // 内容按这个值留底部空间，否则最后一张卡片会被胶囊压住。
-    val tabBarHeight = 56.dp
-    val sysInsetsOuter = WindowInsets.systemBars.asPaddingValues()
+    // v2.0.7：底栏占位总高 = 52dp 栏 + 系统导航栏 inset（与 CompactTabBar 内部一致）。
+    val tabBarHeight = 52.dp
     val navBarsOuter = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val tabBarTotal = tabBarHeight + maxOf(15.dp, navBarsOuter)
+    val tabBarTotal = tabBarHeight + navBarsOuter
     val densityOuter = androidx.compose.ui.platform.LocalDensity.current
     val tabBarTotalPx = with(densityOuter) { tabBarTotal.roundToPx() }
 
@@ -173,41 +187,37 @@ fun MainScaffold(
         // 由内容层用固定底部留白避让，收放只是水平滑动，不动任何布局尺寸。
         floatingActionButton = fab
     ) { padding ->
-        // ── v1.23.0：悬浮球随内容滚动收拉 ──────────────────────────────
-        // 用 nestedScroll 在**这一层**统一观察，不动每个页面的列表代码。
-        // v1.27.1：同一个连接器驱动**底栏**收放（书架/搜索页）。
-        //  ⚠️ v1.27.0 用「单帧 dy > 6px」判方向 —— 手指随便抖一下就满足，
-        //     底栏等于常驻收起状态，用户自然觉得「点不了」。现在改成**累积位移**
-        //     判方向：下滑累计 48px 才收，上滑累计 12px 就放回来。
-        //     48px ≈ 16dp（3x 屏），正常翻页轻松超过、手抖不会触发。
-        val fabScale = remember { Animatable(1f) }
-        val scrollDir = remember { mutableIntStateOf(0) }
-        val scope = rememberCoroutineScope()
-        val scrollConn = remember(barCollapsible) {
+        // ── v2.0.5：顶部头部 + 底部导航统一收放（方向按真机反馈反转）───────
+        // 真机实测：consumed.y > 0 时手指是「往下拉」，此时应**拉出**导航/搜索；
+        //            consumed.y < 0 时手指往上推，应**收起**。
+        // 阈值：拉出 20px / 收起 8px（收起更灵敏），过滤手抖。
+        // 底部导航和 SearchScreen 头部共用同一个 collapse 进度，不再各判各的。
+        val scrollConn = remember(barCollapsible, barCtx) {
             object : NestedScrollConnection {
-                /** 方向切换后累积的位移（px），用来过滤手抖。 */
                 private var acc = 0f
 
                 override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (!barCollapsible) return Offset.Zero
                     acc += consumed.y
-                    if (acc > 48f && scrollDir.intValue != 1) {
-                        scrollDir.intValue = 1
-                        acc = 0f
-                        scope.launch { fabScale.animateTo(0f, tween(180)) }
-                        // 下滑 → 底栏整条滑出屏幕
-                        if (barCollapsible && tabDir.intValue != 1) {
-                            tabDir.intValue = 1
-                            outerScope.launch { tabHide.animateTo(1f, tween(220)) }
-                        }
-                    } else if (acc < -12f && scrollDir.intValue != -1) {
-                        scrollDir.intValue = -1
-                        acc = 0f
-                        scope.launch { fabScale.animateTo(1f, tween(180)) }
-                        // 上滑 → 底栏滑回来（恢复门槛更低：想切页时蹭一下就回来）
-                        if (barCollapsible && tabDir.intValue != -1) {
-                            tabDir.intValue = -1
-                            outerScope.launch { tabHide.animateTo(0f, tween(220)) }
-                        }
+                    val target = when {
+                        acc > 20f -> 0f   // 下拉 → 拉出
+                        acc < -8f -> 1f   // 上推 → 收起
+                        else -> return Offset.Zero
+                    }
+                    acc = 0f
+                    android.util.Log.d(
+                        "BarCollapse",
+                        "dy=${consumed.y} → target=$target current=${collapse.value}"
+                    )
+                    if (collapse.value == target) return Offset.Zero
+                    outerScope.launch {
+                        collapse.animateTo(
+                            target,
+                            tween(
+                                durationMillis = motionDuration(JmMotion.CONTENT, barCtx),
+                                easing = JmMotion.EaseDecel
+                            )
+                        )
                     }
                     return Offset.Zero
                 }
@@ -226,11 +236,15 @@ fun MainScaffold(
                 (if (!showTopBar) systemInsets.calculateTopPadding() else 0.dp),
             end = padding.calculateEndPadding(LayoutDirection.Ltr) +
                 systemInsets.calculateEndPadding(LayoutDirection.Ltr),
-            bottom = tabBarTotal
+            // 导航完全收起 → 不留底部空位，漫画区铺到屏幕底；展开时恢复避让。
+            bottom = if (barCollapsible && navFullyHidden) 0.dp else tabBarTotal
         )
         Box(Modifier.fillMaxSize().nestedScroll(scrollConn)) {
-            Column(Modifier.fillMaxSize()) {
-                content(merged)
+            // v2.0.4：把「收起进度」下发给页面（SearchScreen 用它同步顶部头部高度）。
+            CompositionLocalProvider(LocalBarCollapseProgress provides collapse.asState()) {
+                Column(Modifier.fillMaxSize()) {
+                    content(merged)
+                }
             }
             // ── v1.27.1：底栏做悬浮覆盖层，整条上下平移实现收放 ──────────
             // 平移量 = tabBarTotalPx × 滑出度，1 时整条在屏幕外。
@@ -243,112 +257,12 @@ fun MainScaffold(
                     .offset {
                         IntOffset(
                             0,
-                            (tabBarTotalPx * (if (barCollapsible) tabHide.value else 0f)).roundToInt()
+                            (tabBarTotalPx * (if (barCollapsible) collapse.value else 0f)).roundToInt()
                         )
                     }
             )
-            // ── v2.1：可拖动的下载悬浮球（下载页自身隐藏）──────────
-            // ⚠️ v2.1.1 修正：M3 Scaffold 的 content 是**全屏**的（edge-to-edge），
-            // bottomBar 只是绘制在 content 之上、避让量通过 merged padding 另发。
-            // 悬浮球必须把 merged 的 top/bottom 安全区扣掉，否则初始位置/拖动边界
-            // 会落进 NavigationBar 底下 —— 用户实测「球在导航栏下面被挡住」。
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val safeTopPx = with(density) { merged.calculateTopPadding().roundToPx() }
-            val safeBottomPx = with(density) { merged.calculateBottomPadding().roundToPx() }
-            if (currentRoute != Routes.DOWNLOADS) {
-                DraggableDownloadFab(
-                    nav, safeTopPx = safeTopPx, safeBottomPx = safeBottomPx,
-                    scale = fabScale.value,
-                )
-            }
-        }
-    }
-}
-
-/**
- * v2.1：**可拖动的下载悬浮球**。
- *
- * 用户需求：「下载入口的按钮能改成悬浮可以移动的」。
- *
- *  - 圆形 FAB，全屏 overlay 层，初始在内容区右下角；
- *  - **拖动**：`detectDragGestures` 实时更新位置，clamp 在
- *    `[safeTopPx + margin, 屏高 - safeBottomPx - margin - 球高]` —— 避开顶栏与底栏；
- *  - **位置记忆**：拖动结束写 `jmcomic_prefs` 的 `fab_x/fab_y`（像素），
- *    下次启动（含进程重启）回到上次的位置（越界自动拉回边界内）；
- *  - **点击 vs 拖动**：累计位移 < 12px 视为点击 → 进下载管理；
- *  - `pointerInput(maxX, maxY)`：边界变化（旋转/分屏）时重启手势检测，
- *    避免闭包捕获旧边界。
- */
-@Composable
-private fun DraggableDownloadFab(
-    nav: NavController,
-    safeTopPx: Int,
-    safeBottomPx: Int,
-    /** v1.23.0：随内容滚动收拉的缩放（1=正常，0=完全收起）。
-     *  用**真实尺寸变化**而不是 graphicsLayer 缩放 —— 后者会留下一个透明的
-     *  56dp 点击区，收起后点那块地方会误进下载页。 */
-    scale: Float = 1f,
-    modifier: Modifier = Modifier,
-) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = remember {
-        context.getSharedPreferences("jmcomic_prefs", android.content.Context.MODE_PRIVATE)
-    }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val fabSizePx = with(density) { (56 * scale).dp.roundToPx() }
-    val marginPx = with(density) { 16.dp.roundToPx() }
-
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val minX = marginPx
-        val maxX = (constraints.maxWidth - fabSizePx - marginPx).coerceAtLeast(minX)
-        val minY = (safeTopPx + marginPx).coerceAtLeast(0)
-        val maxY = (constraints.maxHeight - fabSizePx - marginPx - safeBottomPx).coerceAtLeast(minY)
-        var pos by remember {
-            val sx = prefs.getInt("fab_x", -1)
-            val sy = prefs.getInt("fab_y", -1)
-            // 未初始化 → 右下角；有记录但越出安全区（换机/旋转/旧版残留）→ clamp 回来
-            mutableStateOf(
-                if (sx in minX..maxX && sy in minY..maxY) IntOffset(sx, sy)
-                else IntOffset(maxX, maxY)
-            )
-        }
-        if (scale > 0.02f) FloatingActionButton(
-            // ★ v2.1.2 修「点悬浮球进不去下载页」：
-            //   `detectDragGestures` 在**未超过拖动阈值**的轻点时不会触发 onDragEnd，
-            //   把导航放在 onDragEnd 里 = 纯点击永远没反应（真机实测）。
-            //   正确分工：**点击交给 FAB 原生 onClick**（内层手势先收到轻点）；
-            //   **拖动由外层 detectDragGestures 消费**（consume 后 FAB 的 clickable
-            //   自动取消 onClick）—— 两者经 Compose 事件消费机制天然互斥。
-            onClick = { nav.navigate(Routes.DOWNLOADS) },
-            shape = androidx.compose.foundation.shape.CircleShape,
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            elevation = FloatingActionButtonDefaults.elevation(
-                defaultElevation = 6.dp,
-                pressedElevation = 8.dp
-            ),
-            modifier = Modifier
-                .size((56 * scale).dp)
-                .offset { IntOffset(pos.x.coerceIn(minX, maxX), pos.y.coerceIn(minY, maxY)) }
-                .pointerInput(maxX, maxY) {
-                    detectDragGestures(
-                        onDragEnd = {
-                            prefs.edit()
-                                .putInt("fab_x", pos.x)
-                                .putInt("fab_y", pos.y)
-                                .apply()
-                        },
-                        onDrag = { c, amt ->
-                            c.consume()
-                            pos = IntOffset(
-                                (pos.x + amt.x.roundToInt()).coerceIn(minX, maxX),
-                                (pos.y + amt.y.roundToInt()).coerceIn(minY, maxY)
-                            )
-                        }
-                    )
-                }
-        ) {
-            Icon(Icons.Filled.Download, contentDescription = "下载管理（可拖动）")
+            // ── v1.32.0：可拖动下载悬浮球已删除 ──────────────────────────
+            // 下载入口改为首页标题行右侧的下载图标（SearchScreen.kt 双状态头部）。
         }
     }
 }
@@ -404,46 +318,61 @@ fun CompactTabBar(
     nav: NavController,
     modifier: Modifier = Modifier,
 ) {
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // v2.0.7：按参考实现 `CompactBottomBar` 简化 —— 通栏 surface + 8dp 阴影，
+    // 不再做玻璃胶囊 / 上缘高光 / 描边阶梯。栏高 52dp，图标 22dp + 12sp 文字横排。
     Surface(
-        // 逐像素实测（视频 576×1280 ↔ 真机 1080×2400，1 视频px = 0.625dp）：
-        //   胶囊 y 1168..1256 = 89px = **56dp**；左右边缘 x 21/557 = 边距 **13dp**；
-        //   其上边缘的圆角轮廓：顶部 dx=24px→ 半径约 **15dp**（**不是**胶囊形/全圆角）。
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(
-                start = 13.dp,
-                end = 13.dp,
-                // 胶囊底边距屏幕底 24px = 15dp；系统导航栏更大时（三键导航）用系统值
-                bottom = maxOf(15.dp, navBarBottom),
-            ),
+        modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(15.dp),
         shadowElevation = 8.dp,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                // 先吃系统导航栏 inset，再固定 52dp 内容高度 —— 总高 = 52 + inset，
+                // 与 Scaffold 里算的 tabBarTotal 完全一致（反过来写会把内容压扁）。
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .height(52.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (r in TopLevelRoute.values()) {
                 val selected = currentRoute == r.route
+                // 参考实现：选中 = primary（加粗），未选中 = onSurfaceVariant，无背景药丸
+                val tint = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
+                            indication = null,            // 保持无涟漪
                         ) {
                             if (!selected) {
-                                // popUpTo 到**起始目的地**（书架）：用根图 id 会在当前页是
-                                // 普通目的地时把整张返回栈清掉 → 点了没反应（v1.7.5 的教训）
-                                nav.navigate(r.route) {
-                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
+                                val startDestination = nav.graph.findStartDestination()
+                                val currentDestId = nav.currentDestination?.id
+                                if (r.route == startDestination.route && currentDestId != startDestination.id) {
+                                    // ── PART1 修复（v2.0.1）────────────────────────────────────
+                                    // 实测矩阵（v2.0.0）：从叠加页（下载/详情）点「首页」(=起始目的地) 时，
+                                    // navigate(start)+popUpTo(start)+launchSingleTop 会让 singleTop 复用
+                                    // 栈底已有的起始页 entry，导致 NavHost 不重组、画面停在叠加页
+                                    // （"点了没反应"，且会叠页）。直接 popBackStack 到起始目的地最稳：
+                                    // 必定触发重组、回到首页，并一次性把栈上所有叠加页弹干净。
+                                    // 搜索/书架/详情的 VM 已提升到 NavHost 作用域，数据不丢 = 页面记忆保留。
+                                    val popped = nav.popBackStack(startDestination.id, inclusive = false)
+                                    if (!popped) {
+                                        // 兜底：起始页不在栈内（极端情况）才退回标准写法
+                                        nav.navigate(r.route) {
+                                            popUpTo(startDestination.id) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                } else {
+                                    nav.navigate(r.route) {
+                                        popUpTo(startDestination.id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
                                 }
                             }
                         },
@@ -452,20 +381,18 @@ fun CompactTabBar(
                     // 横排：图标 + 文字（与参考实现一致）
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
                             imageVector = if (selected) r.icon else r.iconIdle,
                             contentDescription = r.label,
-                            tint = if (selected) MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = tint,
                             modifier = Modifier.size(22.dp),
                         )
                         Text(
                             text = r.label,
-                            fontSize = 11.sp,
-                            color = if (selected) MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = tint,
+                            fontSize = 12.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         )
                     }

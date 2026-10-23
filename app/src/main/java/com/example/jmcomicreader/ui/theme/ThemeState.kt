@@ -19,8 +19,8 @@ object ThemeState {
     /** 主题模式：system / light / dark / auto。 */
     var theme by mutableStateOf("system")
 
-    /** 主题风格：violet 暮紫极简（默认）/ ink 墨夜 / paper 纸感 / neon 霓虹。动态取色开启时被忽略。 */
-    var themeStyle by mutableStateOf("violet")
+    /** 主题风格：clean 冷白极简（默认）/ ink 墨夜 / paper 纸感 / neon 霓虹。动态取色开启时被忽略。 */
+    var themeStyle by mutableStateOf("clean")
 
     /** 定时夜间模式时间段（theme=auto 时生效）。 */
     var nightStart by mutableStateOf("22:00")

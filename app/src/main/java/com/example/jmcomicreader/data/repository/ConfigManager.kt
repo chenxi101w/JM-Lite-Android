@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.data.repository
+package com.example.jmreader.data.repository
 
 import com.example.jmreader.data.image.NativeAlbumDownloader
 import com.example.jmreader.data.local.AppDatabase
@@ -63,10 +63,14 @@ class ConfigManager(
         "sync_last_result" to ""               // 上次同步结果描述（UI 直接显示）
     )
 
-    /** 写入默认配置（不存在才写，避免覆盖用户设置）。 */
+    /**
+     * 写入默认配置（不存在才写，避免覆盖用户设置）。
+     * v2.0.2：先一次查出全部已有 key，再补缺失项 —— 原来是 30 个 key 各查一次库（冷启动 30 次查询）。
+     */
     suspend fun initConfigDefaults() {
+        val existing = configDao.getAll().mapTo(HashSet()) { it.key }
         for ((k, v) in defaultConfigs) {
-            if (configDao.get(k) == null) configDao.set(SystemConfig(k, v))
+            if (k !in existing) configDao.set(SystemConfig(k, v))
         }
     }
 

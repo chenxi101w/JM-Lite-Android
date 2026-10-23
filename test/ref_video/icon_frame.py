@@ -1,7 +1,7 @@
 from PIL import Image
 import os
 
-D = r"D:\code\CODE\AI-Android\game\JM\app\src\main\res\drawable-nodpi"
+D = r"D:\code\02-游戏漫画\Android-JM-Lite\app\src\main\res\drawable-nodpi"
 TH = 20
 
 def far(a, b, t=TH):

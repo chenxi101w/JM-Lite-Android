@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.ui.reader
+package com.example.jmreader.ui.reader
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -408,8 +408,12 @@ fun ReaderScreen(
                                     .fillMaxWidth()
                                     .aspectRatio(ratio)
                                 if (p != null) {
+                                    // v2.0.2：ImageRequest 按路径缓存 —— 原来每次重组都新建一份，
+                                    // AsyncImage 会把它当成新 model 重新发起加载。
+                                    val ctx = LocalContext.current
+                                    val request = remember(p, ctx) { fileImageRequest(ctx, p) }
                                     AsyncImage(
-                                        model = fileImageRequest(LocalContext.current, p),
+                                        model = request,
                                         contentDescription = null,
                                         contentScale = ContentScale.FillWidth,
                                         modifier = cell.clickable { jumpTo = idx; overview = false }
@@ -440,8 +444,11 @@ fun ReaderScreen(
                                 // 列表项高度随之变化 → LazyColumn 重算布局 → **往后滚动时位置被拽回去**（实测 bug）。
                                 val ratio = ratios[idx] ?: DEFAULT_PAGE_RATIO
                                 if (p != null) {
+                                    // v2.0.2：同上，ImageRequest 只在该页路径变化时重建。
+                                    val ctx = LocalContext.current
+                                    val request = remember(p, ctx) { fileImageRequest(ctx, p) }
                                     AsyncImage(
-                                        model = fileImageRequest(LocalContext.current, p),
+                                        model = request,
                                         contentDescription = null,
                                         contentScale = ContentScale.FillWidth,
                                         modifier = Modifier

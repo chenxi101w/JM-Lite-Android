@@ -1,6 +1,6 @@
 from PIL import Image
 import os
-D = r"D:\code\CODE\AI-Android\game\JM\test\ref_video\frames_v2"
+D = r"D:\code\02-游戏漫画\Android-JM-Lite\test\ref_video\frames_v2"
 img = Image.open(os.path.join(D, "f_01.png")).convert("RGB")
 W, H = img.size
 print("size", W, H)

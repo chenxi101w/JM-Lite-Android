@@ -1,9 +1,12 @@
-﻿package com.example.jmreader.ui.search
+package com.example.jmreader.ui.search
 
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -12,31 +15,30 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
@@ -45,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,19 +58,59 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.navigation.NavController
 import com.example.jmreader.data.local.Book
+import com.example.jmreader.ui.LocalBarCollapseProgress
+import com.example.jmreader.ui.Routes
 import com.example.jmreader.ui.UiState
 import com.example.jmreader.ui.components.ComicGrid
+import com.example.jmreader.ui.components.BackToTopButton
+import com.example.jmreader.ui.components.EmptyState
+import com.example.jmreader.ui.components.ErrorState
+import com.example.jmreader.ui.components.JmChip
 import com.example.jmreader.ui.components.PrettyLoader
+import com.example.jmreader.ui.theme.JmMotion
+import com.example.jmreader.ui.theme.JmSpace
+import com.example.jmreader.ui.theme.jmTween
+import com.example.jmreader.ui.theme.motionDuration
 import kotlinx.coroutines.launch
+
+/**
+ * v2.0.4：收放高度修饰符。
+ * 在**测量阶段**读取展开高度与收起进度，只触发 layout remeasure、不触发重组；
+ * 这是收放动画每帧不掉帧的关键（搜索页有近千行组合代码）。
+ */
+private fun Modifier.collapsibleHeight(
+    expandedPx: () -> Float,
+    progress: () -> Float,
+): Modifier = this.then(
+    Modifier.layout { measurable, constraints ->
+        val h = (expandedPx() * (1f - progress())).roundToInt().coerceAtLeast(0)
+        val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
+        layout(placeable.width, h) { placeable.placeRelative(0, 0) }
+    }
+)
 
 /**
  * 轻量版搜索（v1.0.0）：只保留**关键词搜索** + 结果网格（点卡片进详情 / 下载 / 加载更多）。
  * 删除：模式切换（作者/标签/JM号）、排序/时间筛选、搜索历史、屏蔽菜单、标签输入与逻辑。
  * 搜索参数固定：keyword 模式 + 最新排序 + 全部时间（Python 侧默认值）。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchBody(
     padding: androidx.compose.foundation.layout.PaddingValues,
@@ -133,6 +176,8 @@ fun SearchBody(
     // 结果列表滚动位置：切页后由 VM 记录的位置恢复
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
+    // 20261019 规范 §1.8：回顶按钮触发（滚过首项即显示）
+    val showBackTop by remember { derivedStateOf { gridState.firstVisibleItemIndex > 0 } }
     var navigating by remember { mutableStateOf(false) }
     DisposableEffect(gridState) {
         onDispose {
@@ -191,41 +236,39 @@ fun SearchBody(
         ?: sortOpts.first()
     val sortLabel = curSort.label
 
-    val SEARCH_ROW = 46f
-    val CAT_ROW = 42f
-    val PANEL_ROW = 44f
-    val expandedDp = SEARCH_ROW +
+    // ── v2.0.3：搜索栏常驻（用户反馈「搜索藏在右上角图标里」不直观）──────
+    // 标题行只留「首页 + 下载」，下方固定一条搜索栏；点输入框即聚焦并下拉搜索历史。
+    // 系统返回键：面板开着先收面板，否则交给系统。
+    var panelOpen by remember { mutableStateOf(false) }
+    BackHandler(enabled = panelOpen) { panelOpen = false }
+
+    // v2.0.7：标题行与搜索栏合并 —— 删掉「首页」文字，搜索框直接占标题位、右缘到下载按钮。
+    // 结构照参考实现（jm-comic-android HomeScreen）：一行只放「输入框 + 右侧操作图标」。
+    val HEADER_ROW = 64f      // 一行：56dp 搜索框 + 48dp 下载按钮
+    val CAT_ROW = 40f
+    val PANEL_ROW = 40f
+    val expandedDp = HEADER_ROW +
         (if (catInCollapsible) CAT_ROW + (if (sortOptionsExpanded) PANEL_ROW else 0f) else 0f)
 
-    val barHeight = remember { Animatable(expandedDp) }
-    val barDir = remember { mutableIntStateOf(0) }
-    // 无结果时强制常驻（没东西可滚，藏起来等于把搜索入口也弄没了）
-    val forceShow = (state as? UiState.Success)?.data?.isNotEmpty() == false
-    val barConn = remember(forceShow, expandedDp) {
-        object : NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: Offset, available: Offset, source: NestedScrollSource
-            ): Offset {
-                if (forceShow) return Offset.Zero
-                val dy = consumed.y
-                if (dy > 6f && barDir.intValue != 1) {
-                    barDir.intValue = 1
-                    // 收起时顺手收起排序面板，否则展开态会一直挂着
-                    if (sortOptionsExpanded) vm.setSortOptionsExpanded(false)
-                    scope.launch { barHeight.animateTo(0f, tween(180)) }
-                } else if (dy < -6f && barDir.intValue != -1) {
-                    barDir.intValue = -1
-                    scope.launch { barHeight.animateTo(expandedDp, tween(180)) }
-                }
-                return Offset.Zero      // ⚠️ 不消费，列表照常滚
-            }
-        }
-    }
-    // 排序面板开合 / 分类栏模式变化 → 重算高度。
-    // 「点一下向下展开」的动画就是这里：面板高度记进 expandedDp，
-    // 外层 Box 高度从 A 动画到 A+PANEL_ROW，配合 clipToBounds 就是向下展开。
-    LaunchedEffect(expandedDp, forceShow) {
-        if (forceShow || barDir.intValue != 1) barHeight.animateTo(expandedDp, tween(180))
+    // v2.0.4：头部不再自己做 NestedScroll —— 在**布局阶段**读取 MainScaffold 的全局收起进度，
+    // 与底部导航同一方向、同一阈值、同一段动画；且收放动画不触发整页重组。
+    val collapseState = LocalBarCollapseProgress.current
+    val density = LocalDensity.current
+    // 无结果时强制常驻（没东西可滚，藏起来等于把搜索入口也弄没了）。
+    val noResults = (state as? UiState.Success)?.data?.isNotEmpty() == false
+    // 排序面板开合仍要平滑：先把「展开目标高度」做成动画，再乘以全局收起进度。
+    val expandedAnim = remember { Animatable(expandedDp) }
+    LaunchedEffect(expandedDp) {
+        val expanding = expandedDp > expandedAnim.value
+        expandedAnim.animateTo(
+            expandedDp,
+            tween(
+                durationMillis = motionDuration(
+                    if (expanding) JmMotion.CONTENT else JmMotion.COLLAPSE, context
+                ),
+                easing = if (expanding) JmMotion.EaseDecel else JmMotion.EaseAccel
+            )
+        )
     }
 
     // 统一动作：用关键词发起一次搜索 + 收键盘 + 回到顶部
@@ -234,6 +277,7 @@ fun SearchBody(
         vm.onSearch()
         pendingHide = true
         hideIme()
+        panelOpen = false      // v1.32.0：开始搜索即收起历史面板（可留在搜索模式）
         scope.launch { gridState.requestScrollToItem(0) }
     }
 
@@ -254,24 +298,57 @@ fun SearchBody(
         modifier = Modifier
             .padding(padding)
             .fillMaxSize()
-            .nestedScroll(barConn)
     ) {
         // ① 可收放区：搜索栏（含 scroll 模式下的分类行 + 排序面板）
+        // v2.0.3：取消「出血到屏幕边」方案 —— 实测标题「首页」和第一个分类 chip 都被裁掉左半边。
+        // 现在统一走页面 20dp 页边距：标题左缘、分类 chip 左缘、搜索图标/排序按钮右缘全部对齐到 20dp。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(with(LocalDensity.current) { barHeight.value.toDp() })
+                .collapsibleHeight(
+                    expandedPx = { with(density) { expandedAnim.value.dp.toPx() } },
+                    progress = { if (noResults) 0f else collapseState.value }
+                )
                 .clipToBounds()
         ) {
             Column(Modifier.fillMaxWidth()) {
-                IosSearchField(
-                    value = keyword,
-                    onValueChange = { vm.setKeyword(it) },
-                    onSearch = { kw ->
-                        val t = kw.trim()
-                        if (t.isNotBlank()) runSearch(t)
-                    },
-                )
+                // ── 标题行（v2.0.7）：搜索框 + 下载，不再有「首页」文字 ──
+                // 搜索框 weight(1f) 占满左半到下载按钮左侧，右缘正好抵到下载图标；
+                // 下载按钮保持 48dp 热区，右缘仍对齐页面 20dp 边距。
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(HEADER_ROW.dp)
+                        .testTag("screen_home_title_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IosSearchField(
+                        value = keyword,
+                        onValueChange = { vm.setKeyword(it) },
+                        onSearch = { kw ->
+                            val t = kw.trim()
+                            if (t.isNotBlank()) runSearch(t)
+                        },
+                        onFocusChange = { focused -> if (focused) panelOpen = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("screen_home_search_header"),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    IconButton(
+                        onClick = { nav.navigate(Routes.DOWNLOADS) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("screen_home_btn_download")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = "下载",
+                            modifier = Modifier.size(24.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 if (catInCollapsible) {
                     CategoryFilterRow(
                         categories = homeCategories,
@@ -298,6 +375,7 @@ fun SearchBody(
         // ② 常驻区：分类栏 mode=stay 时，分类行与排序面板不参与收放
         if (!catInCollapsible) {
             CategoryFilterRow(
+                // v2.0.3：不再出血，跟随页面 20dp 边距，chip 与「最新」按钮都完整可见。
                 categories = homeCategories,
                 keyword = keyword,
                 onPick = { cat ->
@@ -310,6 +388,7 @@ fun SearchBody(
             )
             if (sortOptionsExpanded) {
                 SortPanel(
+                    // v2.0.3：排序面板同样跟随页面边距
                     options = sortOpts,
                     current = curSort,
                     onPick = { applySort(it) },
@@ -318,91 +397,156 @@ fun SearchBody(
         }
 
 
-        // 未搜索过：显示引导空态（而不是转圈）
-        if (!searched) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 72.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+        // ── v1.32.0：内容区 + 毛玻璃搜索历史面板 ─────────────────────────
+        // v1.33.0：毛玻璃范围修正（用户反馈「模糊是只有历史记录的那个框是模糊的」）。
+        //   此前：整块内容层全屏模糊 + scrim 压暗 —— 糊了一整屏。
+        //   现在：内容层**始终清晰**（仅记录到 contentLayer 备用），模糊只发生在
+        //         历史面板自身矩形内（面板 = 真毛玻璃，背后内容糊、面板外不糊）。
+        val historyAgg by vm.recentSearches.collectAsState()
+        val historyTerms = remember(historyAgg) {
+            historyAgg.map { it.content.trim() }.filter { it.isNotBlank() }.distinct()
+        }
+        val blurContent = panelOpen
+        val apiSupportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        val contentLayer = rememberGraphicsLayer()
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            // 内容层：始终按原样清晰绘制；面板打开时额外 record 进 graphicsLayer，
+            // 供历史面板在其自身矩形内做局部毛玻璃（见 SearchHistoryPanel）
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        if (blurContent && apiSupportsBlur) {
+                            contentLayer.record { this@drawWithContent.drawContent() }
+                            drawLayer(contentLayer)
+                        } else {
+                            drawContent()
+                        }
+                    }
             ) {
-                Icon(
-                    Icons.Filled.Search,
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                // 未搜索过：显示引导空态（而不是转圈）。视觉规范 S4/S5/S6 + §3.2：换统一 EmptyState 组件
+                // （v1.32.0：原流内「搜索历史」区块已移入毛玻璃覆盖面板）
+                if (!searched) {
+                    EmptyState(
+                        icon = Icons.Filled.Search,
+                        title = "输入关键词开始搜索",
+                        hint = "支持关键词 / 作者 / 标签 / JM 号",
+                    )
+                } else when (val s = state) {
+                    UiState.Loading -> Column(
+                        modifier = Modifier.fillMaxWidth().padding(top = 56.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) { PrettyLoader() }
+                    // 视觉规范 S15：错误态换 ErrorState + 重试（重调 vm.onSearch()）
+                    is UiState.Error -> ErrorState(
+                        message = "错误: ${s.message}",
+                        onRetry = { vm.onSearch() }
+                    )
+                    // 视觉规范 S16：搜到 0 条时此前整块空白（footer 因 isNotEmpty 不渲染）→ 补空结果态
+                    is UiState.Success -> if (s.data.isEmpty()) {
+                        EmptyState(
+                            icon = Icons.Filled.Search,
+                            title = "没有找到“$keyword”相关结果",
+                            hint = "换个关键词试试",
+                        )
+                    } else Box(Modifier.fillMaxSize()) {
+                ComicGrid(
+                    books = s.data,
+                    onBookClick = { book ->
+                        if (!navigating) {
+                            navigating = true
+                            scope.launch {
+                                try {
+                                    val r = vm.openRouteFor(book)
+                                    if (r != null) nav.navigate(r) { launchSingleTop = true }
+                                    else Toast.makeText(nav.context, "获取章节失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                                } finally {
+                                    navigating = false
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize().padding(top = 12.dp),
+                    state = gridState,
+                    columns = gridColumns,
+                    cardStyle = cardStyle,
+                    // 动效规范 §2.7③：搜索结果网格打开条目进场
+                    entrance = true,
+                    onDownload = { vm.download(it) },
+                    downloadingIds = downloadingIds,
+                    downloadedIds = downloadedIds,
+                    footer = {
+                        if (s.data.isNotEmpty()) {
+                            if (hasMore) {
+                                // 视觉规范 S17：主色实心 Button → FilledTonalButton（主色每屏 ≤3 处）
+                                FilledTonalButton(
+                                    onClick = { vm.loadMore() },
+                                    modifier = Modifier.fillMaxWidth().height(JmSpace.buttonH)
+                                ) {
+                                    Text("加载更多")
+                                }
+                            } else {
+                                Text(
+                                    "已到底 · 共 ${s.data.size} 部",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    // 20261019 规范 §1.1⑤：footer 间距 12 → 16（对齐参考结尾行密度）
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
+                                )
+                            }
+                        }
+                    }
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    "输入关键词开始搜索",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                // 20261019 规范 §1.8：搜索结果网格挂回顶按钮（右下 16dp）
+                BackToTopButton(
+                    visible = showBackTop,
+                    onClick = { scope.launch { gridState.scrollToItem(0) } },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp)
                 )
             }
-        } else when (val s = state) {
-            UiState.Loading -> Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 56.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) { PrettyLoader() }
-            is UiState.Error -> Text(
-                "错误: ${s.message}",
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 16.dp)
-            )
-            is UiState.Success -> ComicGrid(
-                books = s.data,
-                onBookClick = { book ->
-                    if (!navigating) {
-                        navigating = true
-                        scope.launch {
-                            try {
-                                val r = vm.openRouteFor(book)
-                                if (r != null) nav.navigate(r) { launchSingleTop = true }
-                                else Toast.makeText(nav.context, "获取章节失败，请稍后重试", Toast.LENGTH_SHORT).show()
-                            } finally {
-                                navigating = false
-                            }
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp),
-                state = gridState,
-                columns = gridColumns,
-                cardStyle = cardStyle,
-                onDownload = { vm.download(it) },
-                downloadingIds = downloadingIds,
-                downloadedIds = downloadedIds,
-                footer = {
-                    if (s.data.isNotEmpty()) {
-                        if (hasMore) {
-                            Button(onClick = { vm.loadMore() }, modifier = Modifier.fillMaxWidth()) {
-                                Text("加载更多")
-                            }
-                        } else {
-                            Text(
-                                "已到底 · 共 ${s.data.size} 部",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
-                            )
-                        }
-                    }
                 }
-            )
+            }
+            // 面板打开时：点面板外任意处收起面板（留在搜索模式）
+            if (blurContent) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { panelOpen = false }
+                )
+            }
+            // 动效规范 §2.3：搜索历史面板**瞬时**呈现（点搜索即出，无 200ms 展开动画）。
+            // 原 AnimatedVisibility(expandVertically + fadeIn / shrinkVertically + fadeOut) 已删除；
+            // 其 align(TopCenter) 与 padding(top=8dp) 移到面板自身的 modifier 上。
+            if (blurContent) {
+                SearchHistoryPanel(
+                    terms = historyTerms,
+                    onPick = { runSearch(it) },
+                    // v1.33.0：面板在其自身矩形内对这份内容层做局部毛玻璃
+                    blurSource = contentLayer,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 8.dp)
+                        .testTag("screen_home_panel_history"),
+                )
+            }
         }
     }
 }
 // ── v1.28.0 新增组件：iOS 风顶部区 ──────────────────────────────────
 
 /**
- * iOS 风搜索栏。
+ * 搜索栏（v2.0.7，照参考实现 `HomeScreen.SearchBarHeader`）。
  *
- * 为什么不用 `OutlinedTextField`：M3 的 OutlinedTextField 在获得焦点时会给一圈
- * **主题色描边**（默认蓝紫），用户原话「别再搞点搜索就蓝边的那种垃圾动画了」。
- * 这里改用 [BasicTextField] + 自绘 `decorationBox`：
- *   · 无描边、无 divider、无浮动 label；
- *   · 浅灰填充胶囊（`onSurface` 6% 透明度），与页面背景融合 —— iOS / Telegram 的做法；
- *   · 聚焦时**只有光标在闪**，不再有任何边框动画（"无感式"）；
- *   · 有内容时右侧出现清空按钮（iOS 习惯）。
- * 高度 46dp，其中胶囊本体 36dp（上下各 5dp 留白）。
+ * 参考实现用的是 `OutlinedTextField`：高 56dp、圆角 24dp、1dp 描边、
+ * 聚焦时描边变 primary、右侧 trailing 搜索图标（primary 色）、占位文案
+ * 「搜索漫画名称 / 作者 / 标签」。这里继续用 [BasicTextField] 自绘，只是把
+ * 外观对齐参考：**描边 + 24dp 圆角 + 右侧 primary 搜索图标**，高度固定 56dp。
+ * 描边颜色直接跟随焦点切换（不做宽度动画，避免焦点时「啪」地变粗）。
  */
 @Composable
 private fun IosSearchField(
@@ -410,61 +554,175 @@ private fun IosSearchField(
     onValueChange: (String) -> Unit,
     onSearch: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onFocusChange: (Boolean) -> Unit = {},
 ) {
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+    // 高度由外层 Box(56dp) 决定，BasicTextField(fillMaxSize) 填满，避免塌成文本高度。
+    var focused by remember { mutableStateOf(false) }
+    val borderColor = if (focused) MaterialTheme.colorScheme.primary
+    else MaterialTheme.colorScheme.outlineVariant
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(46.dp)
-            .padding(horizontal = 16.dp, vertical = 5.dp),
-        singleLine = true,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(
-            color = MaterialTheme.colorScheme.onSurface
-        ),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { onSearch(value) }),
-        decorationBox = { inner ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = null,
-                    modifier = Modifier.size(17.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                )
-                Spacer(Modifier.width(7.dp))
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) {
-                        Text(
-                            "搜索关键词",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            .height(56.dp)
+            .clip(RoundedCornerShape(24.dp))              // 对齐参考：24dp 圆角
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, borderColor, RoundedCornerShape(24.dp))
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp)
+                .onFocusChanged {
+                    focused = it.isFocused
+                    onFocusChange(it.isFocused)
+                },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                color = MaterialTheme.colorScheme.onSurface
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSearch(value) }),
+            decorationBox = { inner ->
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty()) {
+                            Text(
+                                "搜索漫画名称 / 作者 / 标签",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            )
+                        }
+                        inner()
+                    }
+                    // 视觉规范 S9/P3 + 动效规范 §2.4：热区 16→32dp，按下 tint alpha 0.7→0.5
+                    if (value.isNotEmpty()) {
+                        val clearInteraction = remember { MutableInteractionSource() }
+                        val clearPressed by clearInteraction.collectIsPressedAsState()
+                        val clearTintAlpha by animateFloatAsState(
+                            targetValue = if (clearPressed) 0.5f else 0.7f,
+                            animationSpec = jmTween(JmMotion.PRESS),
+                            label = "clearPress"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)                                // S9：热区 16→32
+                                .clickable(
+                                    interactionSource = clearInteraction,
+                                    indication = null,
+                                ) { onValueChange("") },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "清空",
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = clearTintAlpha),
+                            )
+                        }
+                    }
+                    // 对齐参考 SearchBarHeader：右侧 trailing 搜索图标（IconButton 40dp 热区 / 24dp 图标 / primary 色）
+                    IconButton(
+                        onClick = { onSearch(value) },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = "搜索",
+                            modifier = Modifier.size(24.dp),
+                            tint = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    inner()
                 }
-                if (value.isNotEmpty()) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "清空",
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .clickable { onValueChange("") },
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    )
+            },
+        )
+    }
+}
+
+/**
+ * v1.32.0：搜索历史面板（覆盖在内容层之上，非流内区块）。
+ * v1.33.0：毛玻璃改为**局部**——只模糊面板自身矩形背后的内容：
+ *   API 31+：面板 drawWithContent 里把 [blurSource]（内容层的清晰快照）以
+ *            RenderEffect 模糊后画进面板矩形（上移 8dp 对齐 padding(top)），
+ *            再叠 surface@60% 半透明底 —— 面板 = 真毛玻璃，面板外内容清晰不糊；
+ *   API <31：无 RenderEffect，降级 surface@85%（不模糊，仅半透）。
+ * 高度自适应内容：历史来自 vm.recentSearches 聚合流（上限 10 条），空态一行提示。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SearchHistoryPanel(
+    terms: List<String>,
+    onPick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    blurSource: androidx.compose.ui.graphics.layer.GraphicsLayer? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val apiSupportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    // 面板专属模糊层：renderEffect 挂在它身上，drawLayer 时才真正模糊
+    val blurLayer = if (apiSupportsBlur && blurSource != null) rememberGraphicsLayer() else null
+    if (blurLayer != null) {
+        LaunchedEffect(blurLayer) {
+            // compileSdk 34：createBlurEffect 的第三参是 Shader.TileMode（EdgeMode 重载 API 35+）
+            blurLayer.renderEffect = android.graphics.RenderEffect
+                .createBlurEffect(20f, 20f, android.graphics.Shader.TileMode.CLAMP)
+                .asComposeRenderEffect()
+        }
+    }
+    // 面板左上角在内容层坐标系里的偏移：调用处 padding(top = 8.dp)、横向贴满
+    val topPadPx = with(LocalDensity.current) { 8.dp.toPx() }
+    val bgAlpha = if (apiSupportsBlur) 0.60f else 0.85f
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            // clip 在 drawWithContent 外侧 → 模糊层与背景一起被裁成圆角
+            .clip(RoundedCornerShape(16.dp))
+            .drawWithContent {
+                if (blurLayer != null && blurSource != null) {
+                    // 把「面板矩形对应位置的背后内容」以模糊形式画进来：
+                    // contentLayer 原点 = 内容层左上角，面板在其下方 8dp → 上移对齐
+                    blurLayer.record(
+                        IntSize(size.width.roundToInt(), size.height.roundToInt())
+                    ) {
+                        translate(left = 0f, top = -topPadPx) { drawLayer(blurSource) }
+                    }
+                    drawLayer(blurLayer)
+                }
+                // 半透明底 + 描边 + 面板内容
+                drawContent()
+            }
+            .background(cs.surface.copy(alpha = bgAlpha))
+            .border(1.dp, cs.outlineVariant, RoundedCornerShape(16.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Text(
+            "搜索历史",
+            style = MaterialTheme.typography.labelLarge,
+            color = cs.onSurface,
+        )
+        if (terms.isEmpty()) {
+            Text(
+                "暂无搜索历史",
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        } else {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                terms.forEach { term ->
+                    JmChip(term, selected = false) { onPick(term) }
                 }
             }
-        },
-    )
+        }
+    }
 }
 
 /**
@@ -485,8 +743,7 @@ private fun CategoryFilterRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(42.dp)
-            .padding(start = 16.dp),
+            .height(40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // ⚠️ 显式 height：Row 内的 LazyRow 不给高度会被量满并吃掉兄弟节点点击
@@ -498,64 +755,59 @@ private fun CategoryFilterRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // 「全部」= 不过滤。「推荐」默认列表待接口支持（用户说"这个以后再说"）
-            item { IosChip("全部", selected = keyword.isBlank()) { onPick("") } }
+            // 视觉规范 S10：IosChip 迁出为 JmChip（ui/components/JmChip.kt）
+            item { JmChip("全部", selected = keyword.isBlank()) { onPick("") } }
             items(categories.size) { i ->
                 val cat = categories[i]
-                IosChip(cat, selected = keyword.trim() == cat) { onPick(cat) }
+                JmChip(cat, selected = keyword.trim() == cat) { onPick(cat) }
             }
         }
         SortButton(sortLabel, sortOpen, onToggleSort)
     }
 }
 
-/** iOS 风胶囊 chip：无边框、无描边；未选中浅灰底，选中深色底 + 反白字。 */
-@Composable
-private fun IosChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .height(30.dp)
-            .clip(RoundedCornerShape(50))
-            .background(
-                if (selected) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) MaterialTheme.colorScheme.surface
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
+/** iOS 风胶囊 chip：已迁出为 [com.example.jmreader.ui.components.JmChip]（视觉规范 S10），此处保留排序面板引用。 */
 
-/** 最右侧的「排序」小按钮：显示当前排序 + 上下箭头，点一下切换展开。 */
+/** 最右侧的「排序」小按钮：显示当前排序 + 箭头，点一下切换展开。 */
 @Composable
 private fun SortButton(label: String, open: Boolean, onClick: () -> Unit) {
+    // 动效规范 §2.5（含视觉规范 S11/S12/S13/S14 合并，同一处代码只碰这一次）：
+    // 去 ripple，换 JmChip 同款 scale 0.96 / 120ms；箭头改单图标旋转 180° 替代图标硬切。
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = jmTween(JmMotion.SCALE),
+        label = "sortPress"
+    )
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (open) 180f else 0f,
+        animationSpec = jmTween(150, JmMotion.EaseDecel),
+        label = "sortArrow"
+    )
     Row(
         modifier = Modifier
-            .padding(start = 8.dp, end = 16.dp)
-            .height(30.dp)
-            .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-            .clickable(onClick = onClick)
-            .padding(start = 10.dp, end = 8.dp),
+            // v2.0.3：去掉胶囊底色 —— 之前和分类 chip 长得一模一样，用户分不清哪个是分类、哪个是排序。
+            // 现在只是一段「最新 ∨」文字按钮，右缘仍对齐页面 20dp 边距。
+            .padding(start = JmSpace.sm)
+            .height(32.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.width(3.dp))
+        Spacer(Modifier.width(4.dp))                       // S12：3→4
         Icon(
-            imageVector = if (open) Icons.Filled.KeyboardArrowUp
-            else Icons.Filled.KeyboardArrowDown,
+            imageVector = Icons.Filled.KeyboardArrowDown,  // 单图标 + 旋转，替代上下两张切换
             contentDescription = null,
-            modifier = Modifier.size(15.dp),
+            modifier = Modifier
+                .size(16.dp)                               // S13：15→16
+                .graphicsLayer { rotationZ = arrowRotation },
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -572,15 +824,14 @@ private fun SortPanel(
     LazyRow(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
-            .padding(start = 16.dp),
+            .height(40.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 16.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(end = JmSpace.sm),
     ) {
         items(options.size) { i ->
             val opt = options[i]
-            IosChip(opt.label, selected = current == opt) { onPick(opt) }
+            JmChip(opt.label, selected = current == opt) { onPick(opt) }
         }
     }
 }

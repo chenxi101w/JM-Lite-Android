@@ -1,6 +1,6 @@
 import os
 from PIL import Image
-p = r"D:\code\CODE\AI-Android\game\JM\test\ref_video\frames_v1\f_02.png"
+p = r"D:\code\02-游戏漫画\Android-JM-Lite\test\ref_video\frames_v1\f_02.png"
 im = Image.open(p).convert("L"); px = im.load()
 W, H = im.size
 print("文件:", os.path.basename(p), W, "x", H)

@@ -1,7 +1,7 @@
 import subprocess, os, glob
 from PIL import Image
 FF = r"C:\Users\Administrator\.workbuddy\binaries\python\envs\default\Lib\site-packages\imageio_ffmpeg\binaries\ffmpeg-win-x86_64-v7.1.exe"
-OUT = r"D:\code\CODE\AI-Android\game\JM\test\ref_video"
+OUT = r"D:\code\02-游戏漫画\Android-JM-Lite\test\ref_video"
 V = {
  "n1": r"D:\tool\Chat\Weixinchat\xwechat_files\wxid_v2vxrrzpf1au22_33e6\msg\video\2026-10\2993c51b9f9b02935d32bfd37db6c4b3.mp4",
  "n2": r"D:\tool\Chat\Weixinchat\xwechat_files\wxid_v2vxrrzpf1au22_33e6\msg\video\2026-10\e0ff2e4564c3fbfd23de7b4ce9f303a6.mp4",

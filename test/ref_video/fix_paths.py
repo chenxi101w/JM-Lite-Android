@@ -1,7 +1,7 @@
 import os, io, re
 
 ROOTS = [
-    r"D:\code\CODE",
+    r"D:\code",
     r"C:\Users\Administrator\.workbuddy",
 ]
 SKIP_DIR = re.compile(

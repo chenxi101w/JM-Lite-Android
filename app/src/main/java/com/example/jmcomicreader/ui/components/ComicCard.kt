@@ -1,12 +1,17 @@
 ﻿package com.example.jmreader.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +36,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -55,6 +61,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,13 +74,19 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.jmreader.data.local.Book
 import com.example.jmreader.ui.RemoteDecodedImage
+import com.example.jmreader.ui.theme.JmMotion
 import com.example.jmreader.ui.theme.JmShape
 import com.example.jmreader.ui.theme.JmTone
+import com.example.jmreader.ui.theme.jmEnter
+import com.example.jmreader.ui.theme.motionDuration
+import kotlinx.coroutines.delay
 
 /**
  * v6.0.0 MD3 漫画卡片网格：
@@ -109,6 +124,13 @@ fun ComicGrid(
     selectedIds: Set<Int> = emptySet(),
     finishedIds: Set<Int> = emptySet(),
     grayedIds: Set<Int> = emptySet(),
+    /** 进场动画开关（动效规范 §2.7）：仅搜索/书架网格打开，其余调用点默认 false 零影响 */
+    entrance: Boolean = false,
+    // ── 20261019 布局重构规范 §1.3：书架标题头与边距归网格（参考模式：边距属于网格 contentPadding）──
+    /** 网格首项的全宽头部槽位（书架「书架 · 共 N 本」标题随内容滚走）；null = 无 */
+    header: (@Composable () -> Unit)? = null,
+    /** 网格内容边距（由页面控制，替代外层 Column padding——滚动到边缘时卡片不被裁） */
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     if (horizontal) {
         LazyRow(
@@ -142,6 +164,17 @@ fun ComicGrid(
         val (unfinished, finished) = remember(books, finishedIds) {
             books.partition { it.id !in finishedIds }
         }
+        // ── 条目进场（动效规范 §2.7）──────────────────────────────
+        // ⚠️ 必须放在 LazyVerticalGrid 外：grid 的 content lambda 是 LazyGridScope，
+        //    不是 @Composable 上下文，remember/LaunchedEffect 不能在里面调。
+        // 开关的 remember key = 列表第一条 id → 新搜索换头会重播（想要的效果）；
+        // 「加载更多」追加头不变不重播（避免旧卡片闪一下）。
+        // 首拨渲染后 600ms 自动关闭 —— 之后滚入/复用的条目一律不播动画。
+        val entranceOn = remember(books.firstOrNull()?.id) { mutableStateOf(entrance) }
+        LaunchedEffect(books.firstOrNull()?.id) {
+            delay(600)
+            entranceOn.value = false
+        }
         LazyVerticalGrid(
             state = state ?: rememberLazyGridState(),
             // v7.0.2：自适应分支由 Adaptive(minSize = 108.dp) 改为固定 3 列。
@@ -155,26 +188,34 @@ fun ComicGrid(
             else GridCells.Fixed(2),
             modifier = modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = contentPadding
         ) {
-            items(unfinished, key = { it.id }, contentType = { "book" }) { book ->
-                ComicCard(
-                    book = book,
-                    onClick = { onBookClick(book) },
-                    onLongClick = onBookLongClick?.let { cb -> { cb(book) } },
-                    modifier = Modifier.fillMaxWidth(),
-                    onDownload = onDownload,
-                    isDownloading = downloadingIds.contains(book.id),
-                    isDownloaded = downloadedIds.contains(book.id),
-                    onDelete = onDelete,
-                    onFavorite = onFavorite,
-                    isFavorite = favoriteIds.contains(book.id),
-                    selectionMode = selectionMode,
-                    isSelected = selectedIds.contains(book.id),
-                    finished = finishedIds.contains(book.id),
-                    grayed = grayedIds.contains(book.id),
-                )
+            header?.let {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "grid_header") { it() }
             }
+        itemsIndexed(
+            unfinished,
+            key = { _, b -> b.id },
+            contentType = { _, _ -> "book" }
+        ) { i, book ->
+            ComicCard(
+                book = book,
+                onClick = { onBookClick(book) },
+                onLongClick = onBookLongClick?.let { cb -> { cb(book) } },
+                modifier = Modifier.fillMaxWidth().jmEnter(i, entranceOn.value),
+                onDownload = onDownload,
+                isDownloading = downloadingIds.contains(book.id),
+                isDownloaded = downloadedIds.contains(book.id),
+                onDelete = onDelete,
+                onFavorite = onFavorite,
+                isFavorite = favoriteIds.contains(book.id),
+                selectionMode = selectionMode,
+                isSelected = selectedIds.contains(book.id),
+                finished = finishedIds.contains(book.id),
+                grayed = grayedIds.contains(book.id),
+            )
+        }
             if (unfinished.isNotEmpty() && finished.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "finished_divider") {
                     Row(
@@ -331,6 +372,9 @@ fun ComicCard(
                 .fillMaxWidth()
                 .aspectRatio(0.75f)
                 .clip(RoundedCornerShape(coverRadius))
+                // 20261019 布局重构规范 §1.8：封面底色 surfaceVariant 占位，
+                // 消掉 RemoteDecodedImage 加载中/失败时的闪白（参考 ComicCard.kt:48）
+                .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             RemoteDecodedImage(
                 imgUrl = book.coverUrl,
@@ -388,7 +432,7 @@ fun ComicCard(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(8.dp)
-                        .size(26.dp)
+                        .size(28.dp)   // C6：26→28（栅格）
                         .then(
                             if (isSelected) Modifier.border(
                                 1.5.dp,
@@ -424,8 +468,8 @@ fun ComicCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .size(6.dp)
+                        .padding(8.dp)   // C5：6→8（栅格）
+                        .size(8.dp)      // C5：6dp 点在深色封面上过小难辨
                         .background(
                             if (isDownloaded) tk.grayedFg else tk.finishedFg,
                             CircleShape
@@ -436,7 +480,8 @@ fun ComicCard(
             if (immersive) {
                 Text(
                     text = book.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    // 视觉规范 C1：卡片标题行高 1.3 倍（15×1.33≈20sp），只落卡片不动全局
+                    style = MaterialTheme.typography.titleSmall.copy(lineHeight = 20.sp),
                     color = Color.White,
                     maxLines = 2,
                     minLines = 2,
@@ -450,17 +495,18 @@ fun ComicCard(
         // ── 文字区 ──
         Column(
             modifier = Modifier.padding(
-                start = if (immersive) 2.dp else 2.dp,
-                end = 2.dp,
-                top = 6.dp,
-                bottom = 6.dp
+                start = 4.dp,   // C7：2→4（栅格）
+                end = 4.dp,     // C7
+                top = 8.dp,     // C7：6→8
+                bottom = 8.dp   // C7：6→8
             ),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)   // C8：2→4
         ) {
             if (!immersive) {
                 Text(
                     text = book.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    // 视觉规范 C1：卡片标题行高 1.3 倍，只落卡片不动全局
+                    style = MaterialTheme.typography.titleSmall.copy(lineHeight = 20.sp),
                     color = MaterialTheme.colorScheme.onSurface,
                     // minLines = 2：保证同一行卡片等高，网格不会参差
                     maxLines = 2,
@@ -485,8 +531,12 @@ fun ComicCard(
  * 封面角上的**透明方形小按钮**。
  *
  * 用户要求：「收藏和下载放漫画左上右上，**透明正方形**同时**小一点**」。
- * 所以这里**不画任何底色/描边**，只有图标本身；触摸区 28dp（方形、圆角 6dp），
- * 图标 17dp —— 比原来那排 tonal `IconButton`（40dp 触摸区 + 圆形填充）小一圈。
+ * 视觉规范 C2/C3/C4 + 动效规范 §2.2（C10/P2，同一处代码只碰这一次）：
+ *  - 热区 28→32dp（视觉块绘制仍居中，不放大观感）；
+ *  - 圆角 6→8dp（JmShape.cornerBadge 档）；
+ *  - 图标 17→16dp（图标档）；
+ *  - 去涟漪（默认涟漪被透明底吃掉），按下画 `Color.White.copy(alpha=0.12f)`
+ *    方形背景（封面图上恒白叠加，跨主题稳定），100ms（JmMotion.PRESS）。
  *
  * 状态色：未激活 = 白（在封面图上可读），激活 = 主题色（已收藏/已下载一眼能看出）。
  */
@@ -499,19 +549,41 @@ private fun BoxScope.CornerIconButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    // animateColorAsState 需要 AnimationSpec<Color>，jmTween（Float 版）不适用 ——
+    // 直接用 tween + motionDuration（同样尊重系统「关闭动画」设置）
+    val pressContext = LocalContext.current
+    val pressSpec = remember(pressContext) {
+        tween<Color>(
+            durationMillis = motionDuration(JmMotion.PRESS, pressContext),
+            easing = JmMotion.EaseStandard
+        )
+    }
+    val bg by animateColorAsState(
+        targetValue = if (pressed) Color.White.copy(alpha = 0.12f) else Color.Transparent,
+        animationSpec = pressSpec,
+        label = "cornerPressBg"
+    )
     Box(
         modifier = Modifier
             .align(align)
             .padding(4.dp)
-            .size(28.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .clickable(enabled = enabled, onClick = onClick),
+            .size(32.dp)                        // C3：热区 28→32
+            .clip(JmShape.cornerBadge)          // C2：6dp → 8dp 档
+            .background(bg)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,              // 涟漪被透明底吃掉，直接去掉
+                enabled = enabled,
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            modifier = Modifier.size(17.dp),
+            modifier = Modifier.size(16.dp),    // C4：17→16
             tint = if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.92f)
         )
     }

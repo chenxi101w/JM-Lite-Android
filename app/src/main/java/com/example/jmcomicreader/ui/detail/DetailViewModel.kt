@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.ui.detail
+package com.example.jmreader.ui.detail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -125,11 +125,12 @@ class DetailViewModel(private val repo: JmRepository) : ViewModel() {
     }
 
     fun download(albumId: Int) {
+        if (_downloading.value) return
         viewModelScope.launch {
             _downloading.value = true
             _downloadError.value = null
             _downloadProgress.value = null
-            // 与阻塞式整本下载并行：每 500ms 读一次进度文件（不调 Python，避免抢 GIL）
+            // 进度浮层：与队列中的下载并行，每 500ms 读一次进度文件
             var prevBytes = -1L
             var prevTime = 0L
             val poll = launch {
@@ -152,19 +153,21 @@ class DetailViewModel(private val repo: JmRepository) : ViewModel() {
                     delay(500)
                 }
             }
-            try {
+            // v2.0.2：downloadAlbum 自 v2.0 队列化后**入队即返回**，
+            // 这里必须等终态，否则进度条瞬间消失、还会误标「已下载」。
+            val ok = runCatching {
                 repo.downloadAlbum(albumId)
-                // v7.3.1：仅当下载的就是当前展示的这本时，才把本页标记为「已下载」——
-                // 详情页「JM 号下载」现在可直达下载别的号，不能把当前专辑误标为已下载。
-                val curId = (state.value as? UiState.Success)?.data?.book?.id
-                if (curId != null && curId == albumId) _isLocal.value = true
-            } catch (e: Exception) {
-                _downloadError.value = e.message ?: "下载失败"
-            } finally {
-                poll.cancel()
-                _downloading.value = false
-                _downloadProgress.value = null
-            }
+                repo.awaitDownload(albumId)
+            }.getOrDefault(false)
+            poll.cancel()
+            // v7.3.1：仅当下载的就是当前展示的这本时，才把本页标记为「已下载」——
+            // 详情页「JM 号下载」可直达下载别的号，不能把当前专辑误标为已下载。
+            val curId = (state.value as? UiState.Success)?.data?.book?.id
+            if (ok && curId == albumId) _isLocal.value = true
+            // 超时不等于失败：大本/弱网可能仍在后台下载，引导去下载管理确认。
+            if (!ok) _downloadError.value = "下载未在预期时间内完成，请到下载管理查看"
+            _downloading.value = false
+            _downloadProgress.value = null
         }
     }
 }

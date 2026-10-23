@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.ui.search
+package com.example.jmreader.ui.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -159,9 +159,12 @@ class SearchViewModel(private val repo: JmRepository) : ViewModel() {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
-    /** 搜索排序策略：classic 权重累加 / binary 命中优先。随设置实时变化。 */
+    /**
+     * 搜索排序策略：classic 权重累加 / binary 命中优先。随设置实时变化。
+     * v2.0.2：直接从配置流里取值，不再对每次发射额外查一次库（原来 3 条流派生 = 3 次多余查询）。
+     */
     val searchStrategy: StateFlow<String> = repo.observeConfigAll()
-        .map { repo.getConfig("search_strategy") ?: "classic" }
+        .map { it.valueOf("search_strategy") ?: "classic" }
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "classic")
@@ -177,11 +180,15 @@ class SearchViewModel(private val repo: JmRepository) : ViewModel() {
      * 跟随配置变化自动刷新（`observeConfigAll`），在设置里改完切回主页即生效。
      */
     val homeCategories: StateFlow<List<String>> = repo.observeConfigAll()
-        .map { parseCategories(repo.getConfig("home_categories")) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        .map { parseCategories(it.valueOf("home_categories")) }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val gridColumns: StateFlow<Int> = repo.observeConfigAll()
-        .map { (repo.getConfig("search_columns") ?: "0").toIntOrNull()?.coerceAtLeast(0) ?: 0 }
+        .map { (it.valueOf("search_columns") ?: "0").toIntOrNull()?.coerceAtLeast(0) ?: 0 }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     /** 搜索里已下载漫画处理方式（设置 hide_downloaded_in_search）：off / hide / gray。 */
@@ -251,6 +258,8 @@ class SearchViewModel(private val repo: JmRepository) : ViewModel() {
                 // 先把图书落到 books 表，下载完成后 savedDir 才会被正确回写（否则只下到文件夹、书架看不到）
                 repo.saveBook(book)
                 repo.downloadAlbum(id)
+                // v2.0.2：入队即返回，等终态再收转圈，否则下载图标瞬间复位、看起来像没反应
+                repo.awaitDownload(id)
             } catch (e: Exception) {
                 // 失败：移出「下载中」，保留可再次点击
             } finally {
@@ -426,8 +435,14 @@ class SearchViewModel(private val repo: JmRepository) : ViewModel() {
                     }
                 }
                 merged
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // v2.0.2：连续搜索会 cancel 上一个协程；取消异常不是"搜索失败"，
+                // 被下面的 catch(Exception) 接住会把新搜索的 Loading 覆盖成 Error。
+                throw e
             } catch (e: Exception) {
                 stopTicker()   // 失败也停表，定格本次耗时
+                // v2.0.2：加载更多失败时回退页码，否则点两次重试会直接跳过一页。
+                if (!reset) currentPage = (currentPage - 1).coerceAtLeast(1)
                 if (reset) _state.value = UiState.Error(e.message ?: "搜索失败")
                 return@launch
             }
@@ -476,3 +491,7 @@ internal fun parseCategories(raw: String?): List<String> =
         .map { it.trim() }
         .filter { it.isNotEmpty() }
         .distinct()
+
+/** 从一次查出的配置列表里取某个 key 的值（避免每次发射再单独查库）。 */
+private fun List<com.example.jmreader.data.local.SystemConfig>.valueOf(key: String): String? =
+    firstOrNull { it.key == key }?.value

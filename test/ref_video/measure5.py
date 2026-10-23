@@ -1,6 +1,6 @@
 import glob, os
 from PIL import Image
-D = r"D:\code\CODE\AI-Android\game\JM\test\ref_video\seq_v2"
+D = r"D:\code\02-游戏漫画\Android-JM-Lite\test\ref_video\seq_v2"
 files = sorted(glob.glob(os.path.join(D, "*.png")))
 print("逐行统计「近白像素数」(x 20..556, lum>=242)；胶囊所在行会非常高")
 for idx in (16, 17, 19, 20, 44, 45):     # t=1.6/1.7/1.9/2.0/4.4/4.5

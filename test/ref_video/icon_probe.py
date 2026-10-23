@@ -1,5 +1,5 @@
 from PIL import Image
-p = r"D:\code\CODE\AI-Android\game\JM\app\src\main\res\drawable-nodpi\ic_launcher_preview.png"
+p = r"D:\code\02-游戏漫画\Android-JM-Lite\app\src\main\res\drawable-nodpi\ic_launcher_preview.png"
 im = Image.open(p).convert("RGB"); px = im.load(); W, H = im.size
 print(f"{W}x{H}")
 print("\n水平中线 y=96，x=0..46 的颜色：")

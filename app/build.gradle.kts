@@ -1,4 +1,4 @@
-﻿plugins {
+plugins {
     id("com.android.application")
     // AGP 9.0 内置 Kotlin 支持，不再应用 org.jetbrains.kotlin.android
     id("org.jetbrains.kotlin.plugin.compose")
@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.jmreader"
         minSdk = 24
         targetSdk = 34
-        versionCode = 97
-        versionName = "1.28.1"
+        versionCode = 207
+        versionName = "2.0.7"
 
         // v1.4.0：仅 arm64-v8a（真机为 arm64）。Chaquopy 移除后不再有"多架构重复装 Python 包"的开销。
         ndk {
@@ -139,7 +139,7 @@ tasks.register("testClasses") {
 
 // ============================================================================
 // v1.28.1 起：**去掉「编译后自动拷贝到共享 apk 目录」**。
-// 原因：共享目录 `D://code//CODE//AI-Android//apk//` 已废弃并删除；
+// 原因：共享目录 `D://code//apk//` 已废弃并删除；
 //       自动拷贝会在每次构建时把它重新创建出来，属于多余副作用。
 // 现在 APK 只留在标准位置：`app/build/outputs/apk/debug/app-debug.apk`。
 // 需要分享时手工拷出即可（不再有约定目录）。

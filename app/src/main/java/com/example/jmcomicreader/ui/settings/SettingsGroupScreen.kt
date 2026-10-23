@@ -2,6 +2,7 @@
 package com.example.jmreader.ui.settings
 
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -68,6 +69,7 @@ import com.example.jmreader.ui.JmViewModelFactory
 import com.example.jmreader.ui.Routes
 import com.example.jmreader.util.AppIconManager
 import com.example.jmreader.util.JmDebug
+import com.example.jmreader.util.computeUserDataBytes
 import com.example.jmreader.util.formatBytes
 import com.example.jmreader.ui.components.AuroraHeroCard
 import kotlinx.coroutines.Dispatchers
@@ -104,7 +106,8 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(meta.icon, contentDescription = null, tint = meta.tint,
+                        Icon(meta.icon, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,   // G2：meta.tint → onSurfaceVariant
                             modifier = Modifier.size(20.dp))
                         Spacer(Modifier.size(8.dp))
                         Text(meta.title)
@@ -131,7 +134,12 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
 
             when (group) {
                 Routes.SUB_APPEARANCE -> {
-                    Card(shape = RoundedCornerShape(12.dp)) {
+                    Card(
+                        // G11：容器色走 M3 默认 surfaceContainerLow 在灰底上分层不可见 → 白卡 + 1dp 描边
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
                         Column(Modifier.fillMaxWidth()) {
                             ChipRow("主题",
                                 listOf("system" to "跟随系统", "light" to "浅色",
@@ -139,7 +147,7 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                                 theme) { vm.setTheme(it) }
                             Divider()
                             ChipRow("主题风格",
-                                listOf("violet" to "暮紫", "ink" to "墨夜", "paper" to "纸感", "neon" to "霓虹"),
+                                listOf("clean" to "冷白", "violet" to "暮紫", "ink" to "墨夜", "paper" to "纸感", "neon" to "霓虹"),
                                 themeStyle) { vm.setThemeStyle(it) }
                             if (theme == "auto") {
                                 Divider()
@@ -152,7 +160,12 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                 }
 
                 Routes.SUB_LIBRARY -> {
-                    Card(shape = RoundedCornerShape(12.dp)) {
+                    Card(
+                        // G11：容器色走 M3 默认 surfaceContainerLow 在灰底上分层不可见 → 白卡 + 1dp 描边
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
                         ChipRow("每行列数",
                             listOf("0" to "自适应", "2" to "2 列", "3" to "3 列",
                                 "4" to "4 列", "5" to "5 列"),
@@ -165,7 +178,12 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                 }
 
                 Routes.SUB_SEARCH -> {
-                    Card(shape = RoundedCornerShape(12.dp)) {
+                    Card(
+                        // G11：容器色走 M3 默认 surfaceContainerLow 在灰底上分层不可见 → 白卡 + 1dp 描边
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
                         Column(Modifier.fillMaxWidth()) {
                             // v1.26.0：自定义「分类」关键词 —— 主页顶部会渲染成一排 chip，
                             // 点哪个就直接搜哪个。分类本质就是关键词，所以不用接
@@ -212,7 +230,12 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                 }
 
                 Routes.SUB_READER -> {
-                    Card(shape = RoundedCornerShape(12.dp)) {
+                    Card(
+                        // G11：容器色走 M3 默认 surfaceContainerLow 在灰底上分层不可见 → 白卡 + 1dp 描边
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
                         Column(Modifier.fillMaxWidth()) {
                             ChipRow("览模式每屏页数",
                                 (1..6).map { it.toString() to "$it 页" },
@@ -235,7 +258,12 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                 }
 
                 Routes.SUB_DOWNLOAD -> {
-                    Card(shape = RoundedCornerShape(12.dp)) {
+                    Card(
+                        // G11：容器色走 M3 默认 surfaceContainerLow 在灰底上分层不可见 → 白卡 + 1dp 描边
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
                         Column(Modifier.fillMaxWidth()) {
                             RowItem("下载管理", "查看进度 / 重试 / 清理") {
                                 nav.navigate(Routes.DOWNLOADS)
@@ -244,7 +272,12 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                     }
                     Spacer(Modifier.height(12.dp))
                     // v1.7.9：并发设置（总并发 = 本数 × 图片并发）
-                    Card(shape = RoundedCornerShape(12.dp)) {
+                    Card(
+                        // G11：容器色走 M3 默认 surfaceContainerLow 在灰底上分层不可见 → 白卡 + 1dp 描边
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
                         Column(Modifier.fillMaxWidth()) {
                             // v1.8.7：档位整体上调 —— 官方客户端默认 30 并发，
                             // 原来最高只能选到 12，天花板比官方低一半以上。
@@ -271,7 +304,7 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                                     "请求会分散到 6 个 CDN 域名上；弱网 / 被限流时调低更稳。改动立即生效。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)   // G8：14/8 → 16/12
                             )
                         }
                     }
@@ -289,16 +322,19 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                                 java.io.File(context.packageManager
                                     .getApplicationInfo(context.packageName, 0).sourceDir).length()
                             }.getOrDefault(0L))
-                            userData = formatBytes(runCatching {
-                                context.dataDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-                            }.getOrDefault(0L))
+                            userData = formatBytes(runCatching { computeUserDataBytes(context) }.getOrDefault(0L))
                             comics = formatBytes(runCatching { vm.downloadedBytes() }.getOrDefault(0L))
                         }
                     }
                     AboutCard(context)
                     Spacer(Modifier.height(12.dp))
                     // v1.7.1：调试日志开关（排查下载/搜索问题时开）
-                    Card(shape = RoundedCornerShape(12.dp)) {
+                    Card(
+                        // G11：容器色走 M3 默认 surfaceContainerLow 在灰底上分层不可见 → 白卡 + 1dp 描边
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
                         Column(Modifier.fillMaxWidth()) {
                             var dbg by remember { mutableStateOf(JmDebug.verbose) }
                             SwitchRow("调试日志", "记录全链路日志（排查问题时开启）", dbg) { on ->
@@ -308,7 +344,12 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    Card(shape = RoundedCornerShape(12.dp)) {
+                    Card(
+                        // G11：容器色走 M3 默认 surfaceContainerLow 在灰底上分层不可见 → 白卡 + 1dp 描边
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
                         Column(Modifier.fillMaxWidth().padding(14.dp)) {
                             InfoRow("版本号", "${BuildConfig.VERSION_NAME}（build ${BuildConfig.VERSION_CODE}）")
                             InfoRow("安装包大小", apk)
@@ -351,20 +392,19 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
     }
 }
 
-/** 分类的标题/图标/主题色。 */
+/** 分类的标题/图标（视觉规范 G1：六色 tint 清零，区分度交给图标语义）。 */
 private data class GroupMeta(
     val title: String,
-    val icon: ImageVector,
-    val tint: Color
+    val icon: ImageVector
 )
 
 private fun groupMeta(group: String): GroupMeta = when (group) {
-    Routes.SUB_APPEARANCE -> GroupMeta("外观", Icons.Filled.Brush, Color(0xFF7C6BF0))
-    Routes.SUB_LIBRARY -> GroupMeta("书架", Icons.Filled.MenuBook, Color(0xFF3B82F6))
-    Routes.SUB_SEARCH -> GroupMeta("搜索", Icons.Filled.Search, Color(0xFF06B6D4))
-    Routes.SUB_READER -> GroupMeta("阅读", Icons.Filled.MenuBook, Color(0xFFF59E0B))
-    Routes.SUB_DOWNLOAD -> GroupMeta("下载", Icons.Filled.CloudDownload, Color(0xFF10B981))
-    else -> GroupMeta("关于", Icons.Filled.Info, Color(0xFF64748B))
+    Routes.SUB_APPEARANCE -> GroupMeta("外观", Icons.Filled.Brush)
+    Routes.SUB_LIBRARY -> GroupMeta("书架", Icons.Filled.MenuBook)
+    Routes.SUB_SEARCH -> GroupMeta("搜索", Icons.Filled.Search)
+    Routes.SUB_READER -> GroupMeta("阅读", Icons.Filled.MenuBook)
+    Routes.SUB_DOWNLOAD -> GroupMeta("下载", Icons.Filled.CloudDownload)
+    else -> GroupMeta("关于", Icons.Filled.Info)
 }
 
 // ── 组件 ──────────────────────────────────────────────
@@ -393,7 +433,12 @@ private fun SyncCard(
         (cfg["sync_last_result"] ?: "").isNotBlank() -> "${cfg["sync_last_result"]} · $lastTime"
         else -> "启用后每次启动自动备份；换机/重装一键找回"
     }
-    Card(shape = RoundedCornerShape(12.dp)) {
+    Card(
+        // G11：白卡 + 1dp 描边（与其它设置卡同语言）
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
         Column(Modifier.fillMaxWidth()) {
             SwitchRow("云同步", "看过的漫画 JM 号备份到自有服务器", enabled) {
                 vm.setSyncEnabled(it)
@@ -447,7 +492,7 @@ private fun SyncEditDialog(
 private fun Divider() {
     HorizontalDivider(
         modifier = Modifier.padding(horizontal = 4.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+        color = MaterialTheme.colorScheme.outlineVariant   // G12：去 0.4f 魔法透明度
     )
 }
 
@@ -459,16 +504,16 @@ private fun ChipRow(
     current: String,
     onSelect: (String) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {   // G3：14/10 → 16/12
         Text(
             label,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))   // G4：6→8
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),   // G5：6→8
+            verticalArrangement = Arrangement.spacedBy(8.dp)      // G5：4→8
         ) {
             options.forEach { (value, text) ->
                 FilterChip(
@@ -489,7 +534,7 @@ private fun SwitchRow(
     onChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),   // G6：14/10 → 16/12
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
@@ -513,7 +558,7 @@ private fun RowItem(label: String, value: String, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),   // G7：14/14 → 16/12
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
@@ -572,13 +617,15 @@ private fun NightTimeDialog(
                 Text("开始（HH:mm）", style = MaterialTheme.typography.labelMedium)
                 OutlinedTextField(
                     value = s, onValueChange = { s = it },
-                    singleLine = true, modifier = Modifier.fillMaxWidth()
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp)   // G10：M3 默认 4dp → 8dp 档
                 )
                 Spacer(Modifier.height(10.dp))
                 Text("结束（HH:mm）", style = MaterialTheme.typography.labelMedium)
                 OutlinedTextField(
                     value = e, onValueChange = { e = it },
-                    singleLine = true, modifier = Modifier.fillMaxWidth()
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp)   // G10
                 )
             }
         },
@@ -623,7 +670,7 @@ private fun CategoryInput(value: String, onChange: (String) -> Unit) {
             },
             minLines = 2,
             maxLines = 4,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(8.dp),   // G9：10→8（输入框=小方档）
             textStyle = MaterialTheme.typography.bodyMedium
         )
     }
