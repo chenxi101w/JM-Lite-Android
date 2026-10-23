@@ -6,6 +6,16 @@
 
 ---
 
+## 🖼 预览
+
+![JM Lite v2.0.8 预览](docs/preview/v2.0.8-preview.png)
+
+**v2.0.8 变阻器导航**：48dp 悬浮玻璃胶囊 + 1:1 跟手滑块，松手自动吸附；四套彩色玻璃风格（极光彩玻 / 冷白玻璃 / 霓虹玻璃 / 极简玻璃）可在设置切换，长按导航循环。
+
+> 最新发布：[v2.0.8 Release](https://github.com/chenxi101w/JM-Lite-Android/releases/tag/v2.0.8)（预览图 + debug APK）
+
+---
+
 ## ✨ 功能
 
 | 模块 | 内容 |
