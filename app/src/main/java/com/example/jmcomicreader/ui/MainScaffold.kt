@@ -1,9 +1,18 @@
 package com.example.jmreader.ui
 
-import androidx.compose.foundation.clickable
+import android.widget.Toast
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -21,8 +30,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,32 +47,44 @@ import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.geometry.Offset
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.example.jmreader.ui.theme.JmMotion
+import com.example.jmreader.ui.theme.NavStyleState
 import com.example.jmreader.ui.theme.motionDuration
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 // ─────────────────────────────────────────────────────────────
@@ -81,6 +105,15 @@ object ShowHintsState {
 val LocalBarCollapseProgress = compositionLocalOf<androidx.compose.runtime.State<Float>> {
     androidx.compose.runtime.mutableStateOf(0f)
 }
+
+/**
+ * v2.0.8：底栏占位高度下发给页面。
+ *
+ * 为了让底栏的「透明玻璃」真正透出后面的漫画封面，内容不再被容器高度裁掉，
+ * 而是铺满整屏、由页面把它作为滚动内容的底部 padding（`contentPadding.bottom`）。
+ * 这样卡片能从玻璃栏后面滚过去，半透明才有内容可透。
+ */
+val LocalBottomBarInset = compositionLocalOf<androidx.compose.ui.unit.Dp> { 0.dp }
 
 /**
  * v6.0.0 MD3 一级页面通用骨架：
@@ -119,22 +152,21 @@ fun MainScaffold(
     val collapse = remember { Animatable(0f) }
     val collapseDir = remember { mutableIntStateOf(0) }
     val outerScope = rememberCoroutineScope()
-    /**
-     * v2.0.5：导航完全收起后释放底部留白，让漫画区域铺满整屏。
-     * 用 derivedStateOf 只在「跨过 99.5%」时翻转一次，避免收放动画每帧触发整页重组。
-     */
+    // v2.0.8：底栏完全收起后释放内容底部留白，避免列表末尾出现一大块空白。
+    // 只翻转一次；且只改 contentPadding（不动 viewport），不会让封面位移。
     val navFullyHidden by remember {
-        androidx.compose.runtime.derivedStateOf { collapse.value > 0.995f }
+        androidx.compose.runtime.derivedStateOf { collapse.value > 0.99f }
     }
     // 「刚进去时是拉起的」：切页（含 Tab 切换）一律复位成完全可见
     LaunchedEffect(currentRoute) {
         collapse.snapTo(0f)
         collapseDir.intValue = 0
     }
-    // v2.0.7：底栏占位总高 = 52dp 栏 + 系统导航栏 inset（与 CompactTabBar 内部一致）。
-    val tabBarHeight = 52.dp
+    // v2.0.8：底栏 = 悬浮胶囊 48dp + 底部安全距（8dp / 系统导航栏），
+    // 内容底部留白与滑出距离都用这个总高。
+    val tabBarHeight = 48.dp
     val navBarsOuter = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val tabBarTotal = tabBarHeight + navBarsOuter
+    val tabBarTotal = tabBarHeight + maxOf(8.dp, navBarsOuter)
     val densityOuter = androidx.compose.ui.platform.LocalDensity.current
     val tabBarTotalPx = with(densityOuter) { tabBarTotal.roundToPx() }
 
@@ -213,9 +245,11 @@ fun MainScaffold(
                     outerScope.launch {
                         collapse.animateTo(
                             target,
+                            // v2.0.8：从 EaseDecel（起步就冲刺）换成标准缓动，
+                            // 视觉上就是「跟着手指滑出去」，不会突然窜一下。
                             tween(
-                                durationMillis = motionDuration(JmMotion.CONTENT, barCtx),
-                                easing = JmMotion.EaseDecel
+                                durationMillis = motionDuration(200, barCtx),
+                                easing = JmMotion.EaseStandard
                             )
                         )
                     }
@@ -233,15 +267,26 @@ fun MainScaffold(
             start = padding.calculateStartPadding(LayoutDirection.Ltr) +
                 systemInsets.calculateStartPadding(LayoutDirection.Ltr),
             top = padding.calculateTopPadding() +
-                (if (!showTopBar) systemInsets.calculateTopPadding() else 0.dp),
+                (
+                    // v2.0.8：搜索页头部自己处理状态栏（要能滑出屏幕最顶部），
+                    // 这里不再重复加 status bar 高度；其他页面照旧。
+                    if (!showTopBar && currentRoute != Routes.SEARCH)
+                        systemInsets.calculateTopPadding()
+                    else 0.dp
+                    ),
             end = padding.calculateEndPadding(LayoutDirection.Ltr) +
                 systemInsets.calculateEndPadding(LayoutDirection.Ltr),
-            // 导航完全收起 → 不留底部空位，漫画区铺到屏幕底；展开时恢复避让。
-            bottom = if (barCollapsible && navFullyHidden) 0.dp else tabBarTotal
+            // v2.0.8：可收放页面的底部避让交给下面的 layout 修饰符连续收缩；
+            // 不可收放页面仍在这里预留固定 tabBarTotal。
+            bottom = if (barCollapsible) 0.dp else tabBarTotal
         )
         Box(Modifier.fillMaxSize().nestedScroll(scrollConn)) {
             // v2.0.4：把「收起进度」下发给页面（SearchScreen 用它同步顶部头部高度）。
-            CompositionLocalProvider(LocalBarCollapseProgress provides collapse.asState()) {
+            // v2.0.8：同时把底栏占位高度下发；内容铺满整屏、从玻璃栏后面滚过。
+            CompositionLocalProvider(
+                LocalBarCollapseProgress provides collapse.asState(),
+                LocalBottomBarInset provides if (barCollapsible && !navFullyHidden) tabBarTotal else 0.dp
+            ) {
                 Column(Modifier.fillMaxSize()) {
                     content(merged)
                 }
@@ -279,13 +324,13 @@ fun topLevelRouteOf(route: String?): String {
 }
 
 /**
- * 底部导航栏（v1.22.1 抽出；v1.27.2 按**录屏实测**重做为悬浮胶囊）。
+ * 底部导航栏（v1.22.1 抽出；v1.27.2 按**知识库实测**重做为悬浮胶囊）。
  *
  * ── 尺寸来源 ───────────────────────────────────────────────────────
- * 参考实现被加固（`dev.mocika.shield`），源码拿不到，所以改成**从录屏里量**。
- * 用户录屏 576×1280 ↔ 真机 1080×2400（系数 0.625 px→dp，density=3）。实测：
+ * 知识库里只有实测尺寸记录，源码不可用，所以按**实测值**重做。
+ * 知识库实测 576×1280 ↔ 真机 1080×2400（系数 0.625 px→dp，density=3）。
  *
- * | 项 | 录屏像素 | 换算 |
+ * | 项 | 实测像素 | 换算 |
  * |---|---|---|
  * | 胶囊高 | 89（y 1168..1256） | **56dp** |
  * | 左/右边距 | 21 | **13dp** |
@@ -298,12 +343,12 @@ fun topLevelRouteOf(route: String?): String {
  *
  * ── 与 v1.27.0/1.27.1 的两处结构性修正 ─────────────────────────────
  *  1. **通栏 → 悬浮胶囊**。原来是 `fillMaxWidth` 的白条贴屏幕底；
- *     实测参考是**左右各留 15dp、大圆角、带阴影、浮在内容之上**的胶囊。
- *  2. **竖排 → 横排**。实测参考是「图标 + 文字横排」。
+ *     实测是**左右各留 15dp、大圆角、带阴影、浮在内容之上**的胶囊。
+ *  2. **竖排 → 横排**。实测是「图标 + 文字横排」。
  *     （v1.27.0 我按「字比图标小」的诉求改成竖排，方向是错的 ——
- *      参考本来就是横排，字只是比图标小一号。）
+ *      本来就是横排，字只是比图标小一号。）
  *
- * 配色也从「每个 Tab 一个渐变色」回到参考实现的**单色**：
+ * 配色也从「每个 Tab 一个渐变色」回到知识库的**单色**：
  * 选中 = `onSurface`（近黑，SemiBold），未选中 = `onSurfaceVariant`（灰）。
  *
  * ── 收放 ───────────────────────────────────────────────────────
@@ -312,92 +357,398 @@ fun topLevelRouteOf(route: String?): String {
  * 本版继续沿用**平移**：栏自身尺寸恒定，收起 = 平移出屏幕外。
  * 本组件不管收放，只暴露 [modifier]，由 [MainScaffold] 统一驱动。
  */
+// ─────────────────────────────────────────────────────────────
+// 底部导航：48dp 悬浮玻璃胶囊 + 「滑动变阻器」滑块
+// ─────────────────────────────────────────────────────────────
+
+/** 浅色主题的三色强调色（首页紫 / 书架青 / 设置橙）。 */
+private val TabAccentsLight = listOf(
+    Color(0xFF6152E0),
+    Color(0xFF00897B),
+    Color(0xFFD97706)
+)
+
+/** 深色主题同色相提亮，保证深玻璃上仍然清晰。 */
+private val TabAccentsDark = listOf(
+    Color(0xFF9B8CFF),
+    Color(0xFF2EE6C8),
+    Color(0xFFFFB566)
+)
+
+/**
+ * 一套导航皮肤 = 强调色 + 玻璃底色 + 彩色浸染 + 描边 + 未选中色。
+ * 颜色全部从当前 MaterialTheme / 明暗模式推导，切主题时自动跟随。
+ */
+private data class NavSkin(
+    val accents: List<Color>,
+    val glassTop: Color,
+    val glassBottom: Color,
+    val tint: Brush?,
+    val border: Color,
+    val idleTint: Color,
+)
+
+private fun navSkin(style: String, cs: ColorScheme, dark: Boolean): NavSkin {
+    val aurora = if (dark) TabAccentsDark else TabAccentsLight
+    return when (style) {
+        "frost" -> NavSkin(
+            accents = if (dark) listOf(Color(0xFF7FB2FF), Color(0xFF67E8F9), Color(0xFFA5B4FC))
+            else listOf(Color(0xFF2F6FDB), Color(0xFF0284C7), Color(0xFF4F46E5)),
+            glassTop = if (dark) Color(0xFF1B2430).copy(alpha = 0.92f)
+            else Color(0xFFF7FBFF).copy(alpha = 0.92f),
+            glassBottom = if (dark) Color(0xFF111822).copy(alpha = 0.62f)
+            else Color(0xFFEAF3FF).copy(alpha = 0.60f),
+            tint = Brush.horizontalGradient(
+                listOf(
+                    Color(0xFF9CC8FF).copy(alpha = 0.03f),
+                    Color(0xFF9CC8FF).copy(alpha = if (dark) 0.16f else 0.26f),
+                    Color(0xFF9CC8FF).copy(alpha = 0.03f)
+                )
+            ),
+            border = if (dark) Color.White.copy(alpha = 0.24f)
+            else Color.White.copy(alpha = 0.85f),
+            idleTint = cs.onSurfaceVariant.copy(alpha = 0.62f)
+        )
+
+        "neon" -> NavSkin(
+            accents = listOf(Color(0xFF00E5FF), Color(0xFFFF4FD8), Color(0xFFB6FF3B)),
+            glassTop = Color(0xFF160F26).copy(alpha = 0.94f),
+            glassBottom = Color(0xFF0B0814).copy(alpha = 0.72f),
+            tint = Brush.horizontalGradient(
+                listOf(
+                    Color(0xFF7A5CFF).copy(alpha = 0.06f),
+                    Color(0xFF7A5CFF).copy(alpha = 0.26f),
+                    Color(0xFF7A5CFF).copy(alpha = 0.06f)
+                )
+            ),
+            border = Color.White.copy(alpha = 0.20f),
+            idleTint = Color.White.copy(alpha = 0.58f)
+        )
+
+        "mono" -> NavSkin(
+            accents = listOf(cs.onSurface, cs.onSurface, cs.onSurface),
+            glassTop = cs.surface.copy(alpha = 0.90f),
+            glassBottom = cs.surface.copy(alpha = 0.64f),
+            tint = null,
+            border = cs.outlineVariant.copy(alpha = 0.50f),
+            idleTint = cs.onSurfaceVariant.copy(alpha = 0.62f)
+        )
+
+        else -> NavSkin( // aurora 极光彩玻
+            accents = aurora,
+            glassTop = cs.surface.copy(alpha = if (dark) 0.90f else 0.95f),
+            glassBottom = cs.surface.copy(alpha = if (dark) 0.58f else 0.60f),
+            tint = Brush.horizontalGradient(
+                listOf(
+                    aurora[0].copy(alpha = 0.14f),
+                    aurora[1].copy(alpha = 0.10f),
+                    aurora[2].copy(alpha = 0.14f)
+                )
+            ),
+            border = if (dark) Color.White.copy(alpha = 0.22f)
+            else Color.White.copy(alpha = 0.80f),
+            idleTint = cs.onSurfaceVariant.copy(alpha = 0.64f)
+        )
+    }
+}
+
 @Composable
 fun CompactTabBar(
     currentRoute: String,
     nav: NavController,
     modifier: Modifier = Modifier,
 ) {
-    // v2.0.7：按参考实现 `CompactBottomBar` 简化 —— 通栏 surface + 8dp 阴影，
-    // 不再做玻璃胶囊 / 上缘高光 / 描边阶梯。栏高 52dp，图标 22dp + 12sp 文字横排。
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 8.dp,
+    val cs = MaterialTheme.colorScheme
+    val dark = cs.surface.luminance() < 0.5f
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomPad = maxOf(8.dp, navBarBottom)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val routes = TopLevelRoute.values()
+    val selectedIndex = routes.indexOfFirst { currentRoute == it.route }.coerceAtLeast(0)
+    val skin = navSkin(NavStyleState.style, cs, dark)
+    val capsuleShape = RoundedCornerShape(24.dp)
+    val knobShape = RoundedCornerShape(20.dp)
+
+    // Tab 切换（点击 / 拖动松手共用）
+    val go: (String) -> Unit = { route ->
+        val startDestination = nav.graph.findStartDestination()
+        val currentDestId = nav.currentDestination?.id
+        if (route == startDestination.route && currentDestId != startDestination.id) {
+            val popped = nav.popBackStack(startDestination.id, inclusive = false)
+            if (!popped) {
+                nav.navigate(route) {
+                    popUpTo(startDestination.id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        } else {
+            nav.navigate(route) {
+                popUpTo(startDestination.id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, bottom = bottomPad)
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                // 先吃系统导航栏 inset，再固定 52dp 内容高度 —— 总高 = 52 + inset，
-                // 与 Scaffold 里算的 tabBarTotal 完全一致（反过来写会把内容压扁）。
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .height(52.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .height(48.dp)
+                .shadow(
+                    elevation = 12.dp,
+                    shape = capsuleShape,
+                    clip = false,
+                    ambientColor = skin.accents[0].copy(alpha = 0.16f),
+                    spotColor = skin.accents[0].copy(alpha = 0.16f)
+                )
+                .clip(capsuleShape)
+                .drawBehind {
+                    // 1) 玻璃底色（上亮下暗 = 一片玻璃的厚度）
+                    drawRect(Brush.verticalGradient(listOf(skin.glassTop, skin.glassBottom)))
+                    // 2) 彩色浸染：左紫 / 中青 / 右橙
+                    skin.tint?.let { drawRect(it) }
+                    // 3) 斜向高光，从左上扫到右下
+                    drawRect(
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (dark) 0.10f else 0.38f),
+                                Color.Transparent
+                            ),
+                            start = Offset.Zero,
+                            end = Offset(size.width * 0.75f, size.height)
+                        )
+                    )
+                    // 4) 顶部镜面线
+                    drawLine(
+                        color = Color.White.copy(alpha = if (dark) 0.22f else 0.85f),
+                        start = Offset(12.dp.toPx(), 0.5.dp.toPx()),
+                        end = Offset(size.width - 12.dp.toPx(), 0.5.dp.toPx()),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                    // 5) 1dp 玻璃描边
+                    drawRoundRect(
+                        color = skin.border,
+                        cornerRadius = CornerRadius(24.dp.toPx()),
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+                }
         ) {
-            for (r in TopLevelRoute.values()) {
-                val selected = currentRoute == r.route
-                // 参考实现：选中 = primary（加粗），未选中 = onSurfaceVariant，无背景药丸
-                val tint = if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,            // 保持无涟漪
-                        ) {
-                            if (!selected) {
-                                val startDestination = nav.graph.findStartDestination()
-                                val currentDestId = nav.currentDestination?.id
-                                if (r.route == startDestination.route && currentDestId != startDestination.id) {
-                                    // ── PART1 修复（v2.0.1）────────────────────────────────────
-                                    // 实测矩阵（v2.0.0）：从叠加页（下载/详情）点「首页」(=起始目的地) 时，
-                                    // navigate(start)+popUpTo(start)+launchSingleTop 会让 singleTop 复用
-                                    // 栈底已有的起始页 entry，导致 NavHost 不重组、画面停在叠加页
-                                    // （"点了没反应"，且会叠页）。直接 popBackStack 到起始目的地最稳：
-                                    // 必定触发重组、回到首页，并一次性把栈上所有叠加页弹干净。
-                                    // 搜索/书架/详情的 VM 已提升到 NavHost 作用域，数据不丢 = 页面记忆保留。
-                                    val popped = nav.popBackStack(startDestination.id, inclusive = false)
-                                    if (!popped) {
-                                        // 兜底：起始页不在栈内（极端情况）才退回标准写法
-                                        nav.navigate(r.route) {
-                                            popUpTo(startDestination.id) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
-                                } else {
-                                    nav.navigate(r.route) {
-                                        popUpTo(startDestination.id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
+            val tabW = maxWidth / routes.size
+            val tabWPx = with(LocalDensity.current) { tabW.toPx() }
+            val maxKnob = tabWPx * (routes.size - 1)
+            val scope = rememberCoroutineScope()
+
+            // 变阻器滑块：拖动时用纯状态 dragX（1:1 跟手、不进动画），松手后交给 Animatable 吸附
+            val knob = remember { Animatable(selectedIndex * tabWPx) }
+            var dragging by remember { mutableStateOf(false) }
+            var dragX by remember { mutableFloatStateOf(selectedIndex * tabWPx) }
+            var knobIndex by remember { mutableIntStateOf(selectedIndex) }
+            val knobScale by animateFloatAsState(
+                targetValue = if (dragging) 1.03f else 1f,
+                animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
+                label = "knobScale"
+            )
+
+            LaunchedEffect(selectedIndex, tabWPx) {
+                if (!dragging) {
+                    knobIndex = selectedIndex
+                    knob.animateTo(
+                        selectedIndex * tabWPx,
+                        spring(dampingRatio = 0.76f, stiffness = 420f)
+                    )
+                }
+            }
+
+            // 滑块本体（画在图标之下）
+            val knobAccent = skin.accents[knobIndex % skin.accents.size]
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset((if (dragging) dragX else knob.value).roundToInt(), 0)
+                    }
+                    .graphicsLayer {
+                        scaleX = knobScale
+                        scaleY = knobScale
+                    }
+                    .width(tabW)
+                    .fillMaxHeight()
+                    .padding(horizontal = 3.dp, vertical = 4.dp)
+                    .shadow(
+                        elevation = if (dragging) 10.dp else 6.dp,
+                        shape = knobShape,
+                        clip = false,
+                        ambientColor = knobAccent.copy(alpha = 0.45f),
+                        spotColor = knobAccent.copy(alpha = 0.55f)
+                    )
+                    .clip(knobShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                knobAccent.copy(alpha = if (dark) 0.38f else 0.30f),
+                                knobAccent.copy(alpha = 0.10f)
+                            )
+                        )
+                    )
+                    .drawBehind {
+                        // 内部斜向反光
+                        drawRect(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = if (dark) 0.18f else 0.48f),
+                                    Color.Transparent
+                                ),
+                                start = Offset.Zero,
+                                end = Offset(size.width * 0.9f, size.height)
+                            )
+                        )
+                        // 上镜面线 + 下同色反光
+                        drawLine(
+                            Color.White.copy(alpha = 0.60f),
+                            Offset(8.dp.toPx(), 1.dp.toPx()),
+                            Offset(size.width - 8.dp.toPx(), 1.dp.toPx()),
+                            1.dp.toPx()
+                        )
+                        drawLine(
+                            knobAccent.copy(alpha = 0.35f),
+                            Offset(10.dp.toPx(), size.height - 1.dp.toPx()),
+                            Offset(size.width - 10.dp.toPx(), size.height - 1.dp.toPx()),
+                            1.dp.toPx()
+                        )
+                        drawRoundRect(
+                            color = knobAccent.copy(alpha = 0.46f),
+                            cornerRadius = CornerRadius(20.dp.toPx()),
+                            style = Stroke(width = 1.dp.toPx())
+                        )
+                    }
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(routes.size, tabWPx) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                dragging = true
+                                dragX = knob.value
+                                knobIndex = (dragX / tabWPx).roundToInt()
+                                    .coerceIn(0, routes.size - 1)
+                                scope.launch { knob.stop() }
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                val next = (dragX + dragAmount).coerceIn(0f, maxKnob)
+                                dragX = next
+                                val idx = (next / tabWPx).roundToInt()
+                                    .coerceIn(0, routes.size - 1)
+                                if (idx != knobIndex) {
+                                    knobIndex = idx
+                                    // 每跨一档震一下：变阻器的「档位感」
+                                    haptics.performHapticFeedback(
+                                        HapticFeedbackType.TextHandleMove
+                                    )
+                                }
+                            },
+                            onDragEnd = {
+                                val target = knobIndex
+                                scope.launch {
+                                    // 先让 Animatable 接住拖动终点，再关掉 dragging：
+                                    // 顺序反了会有一帧读回旧值，滑块会闪一下。
+                                    knob.snapTo(dragX)
+                                    dragging = false
+                                    knob.animateTo(
+                                        target * tabWPx,
+                                        spring(dampingRatio = 0.70f, stiffness = 460f)
+                                    )
+                                    go(routes[target].route)
+                                }
+                            },
+                            onDragCancel = {
+                                scope.launch {
+                                    knob.snapTo(dragX)
+                                    dragging = false
+                                    knobIndex = selectedIndex
+                                    knob.animateTo(
+                                        selectedIndex * tabWPx,
+                                        spring(dampingRatio = 0.76f, stiffness = 460f)
+                                    )
                                 }
                             }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // 横排：图标 + 文字（与参考实现一致）
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        )
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (r in routes) {
+                    val selected = currentRoute == r.route
+                    val accent = skin.accents[r.ordinal % skin.accents.size]
+                    val tint = if (selected) accent else skin.idleTint
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .combinedClickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { go(r.route) },
+                                onLongClick = {
+                                    val label = NavStyleState.cycle(ctx)
+                                    Toast.makeText(
+                                        ctx,
+                                        "导航风格：$label",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            ),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = if (selected) r.icon else r.iconIdle,
-                            contentDescription = r.label,
-                            tint = tint,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Text(
-                            text = r.label,
-                            color = tint,
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        )
+                        // 横排：图标 + 文字（与知识库一致）
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            // 选中图标背后一圈同色光晕
+                            Box(contentAlignment = Alignment.Center) {
+                                if (selected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .background(
+                                                Brush.radialGradient(
+                                                    listOf(
+                                                        accent.copy(alpha = 0.30f),
+                                                        Color.Transparent
+                                                    )
+                                                ),
+                                                CircleShape
+                                            )
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (selected) r.icon else r.iconIdle,
+                                    contentDescription = r.label,
+                                    tint = tint,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            Text(
+                                text = r.label,
+                                color = tint,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold
+                                else FontWeight.Normal,
+                            )
+                        }
                     }
                 }
             }
         }
     }
 }
+

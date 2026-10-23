@@ -149,6 +149,10 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                             ChipRow("主题风格",
                                 listOf("clean" to "冷白", "violet" to "暮紫", "ink" to "墨夜", "paper" to "纸感", "neon" to "霓虹"),
                                 themeStyle) { vm.setThemeStyle(it) }
+                            Divider()
+                            ChipRow("导航栏风格",
+                                com.example.jmreader.ui.theme.NavStyleState.options,
+                                com.example.jmreader.ui.theme.NavStyleState.style) { vm.setNavStyle(it) }
                             if (theme == "auto") {
                                 Divider()
                                 RowItem("夜间时段", "$nightStart – $nightEnd") { nightPicker = true }
@@ -206,7 +210,7 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                                 listOf("scroll" to "随搜索栏收放", "stay" to "常驻显示"),
                                 cfg["category_bar_behavior"] ?: "scroll") { vm.set("category_bar_behavior", it) }
                             Divider()
-                            // v1.28.1：网格密度（默认 2 列，学参考实现的精选流观感）
+                            // v1.28.1：网格密度（默认 2 列，学习知识库的精选流观感）
                             ChipRow("网格密度",
                                 listOf("2" to "2 列", "3" to "3 列", "4" to "4 列"),
                                 cfg["search_columns"] ?: "2") { vm.set("search_columns", it) }

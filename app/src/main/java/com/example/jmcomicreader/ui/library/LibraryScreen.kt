@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.ui.library
+package com.example.jmreader.ui.library
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
@@ -39,6 +39,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.example.jmreader.ui.JmViewModelFactory
+import com.example.jmreader.ui.LocalBottomBarInset
 import com.example.jmreader.ui.MainScaffold
 import com.example.jmreader.ui.Routes
 import com.example.jmreader.ui.components.BackToTopButton
@@ -93,8 +94,6 @@ fun LibraryScreen(nav: NavController, factory: JmViewModelFactory, vm: LibraryVi
                 SelectionToolbar(
                     selectedCount = selectedIds.size,
                     onAll = { vm.selectByRead(null) },
-                    onUnread = { vm.selectByRead(false) },
-                    onRead = { vm.selectByRead(true) },
                     onExit = { vm.clearSelection() },
                     modifier = Modifier.padding(horizontal = JmSpace.pageLg)
                 )
@@ -160,7 +159,12 @@ fun LibraryScreen(nav: NavController, factory: JmViewModelFactory, vm: LibraryVi
                         state = gridState,
                         // 20261019 规范 §1.3②：「书架」标题头作为网格第一项，随内容滚走
                         header = { LibraryHeader(bookCount = books.size, modifier = Modifier) },
-                        contentPadding = PaddingValues(horizontal = JmSpace.pageLg),
+                        contentPadding = PaddingValues(
+                            start = JmSpace.pageLg,
+                            end = JmSpace.pageLg,
+                            // v2.0.8：底栏玻璃要透出内容，网格底部留出栏高。
+                            bottom = LocalBottomBarInset.current
+                        ),
                         finishedIds = finishedIds,
                         // v1.11.0：多选模式下隐藏卡片上的删除小按钮，避免干扰勾选
                         onDelete = if (selectionMode) null else { book -> deleteTarget = book },
@@ -246,8 +250,6 @@ fun LibraryScreen(nav: NavController, factory: JmViewModelFactory, vm: LibraryVi
 private fun SelectionToolbar(
     selectedCount: Int,
     onAll: () -> Unit,
-    onUnread: () -> Unit,
-    onRead: () -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -261,8 +263,6 @@ private fun SelectionToolbar(
             modifier = Modifier.weight(1f)
         )
         TextButton(onClick = onAll) { Text("全选") }
-        TextButton(onClick = onUnread) { Text("未读") }
-        TextButton(onClick = onRead) { Text("已读") }
         Spacer(Modifier.width(4.dp))   // L4：2→4（栅格）
         IconButton(onClick = onExit) {
             Icon(Icons.Filled.Close, contentDescription = "退出多选")

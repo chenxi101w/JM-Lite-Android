@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.ui.discover
+package com.example.jmreader.ui.discover
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,10 +40,11 @@ fun DiscoverScreen(
                 .fillMaxSize()
         ) {
             SearchBody(
-                // 20261019 布局重构规范 §1.1①：页边距 16 → 20（JmSpace.pageLg，对齐参考）；
-                // top 4 / bottom 12 保持（底部避让底栏）。
+                // 20261019 布局重构规范 §1.1①：页边距 16 → 20（JmSpace.pageLg，对齐参考）。
+                // v2.0.8：bottom 12 → 0 —— MainScaffold 已经按 tabBarTotal 做了底部避让，
+                // 这里再留 12dp 会在导航栏上方露出一条页面灰底（用户反馈「导航栏上面一小块灰色」）。
                 padding = PaddingValues(
-                    start = JmSpace.pageLg, end = JmSpace.pageLg, top = 4.dp, bottom = 12.dp
+                    start = JmSpace.pageLg, end = JmSpace.pageLg, top = 0.dp, bottom = 0.dp
                 ),
                 nav = nav,
                 vm = searchVm,

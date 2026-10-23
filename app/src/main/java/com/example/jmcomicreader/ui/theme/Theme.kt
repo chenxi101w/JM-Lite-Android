@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.ui.theme
+package com.example.jmreader.ui.theme
 
 import android.content.Context
 import android.os.Build
@@ -323,7 +323,7 @@ private object Neon {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// ④ 暮紫 · 极简分层（v1.16.0，参考 YOMII 的克制分层哲学 × 紫色主色）
+// ④ 暮紫 · 极简分层（v1.16.0，知识库的克制分层哲学 × 紫色主色）
 //    特点：surface 灰阶精细分级（Lowest→Highest 逐级加深）、主色低饱和沉稳紫、
 //    亮色底是微紫灰白而非纯白、暗色底近黑微紫——分层全靠 1~6% 的亮度差撑层次
 // ═══════════════════════════════════════════════════════════════
@@ -435,7 +435,7 @@ object JmShape {
     val thumb: Shape = RoundedCornerShape(8.dp)
     /** 分类入口卡（14dp 档，备用） */
     val categoryCard: Shape = RoundedCornerShape(14.dp)
-    /** 参考实现的 20dp 圆角矩形 chip（备用，当前保留胶囊形） */
+    /** 知识库的 20dp 圆角矩形 chip（备用，当前保留胶囊形） */
     val chip20: Shape = RoundedCornerShape(20.dp)
 }
 
@@ -451,7 +451,7 @@ object JmSpace {
     val xl = 20.dp
     val xxl = 24.dp
     val page = 16.dp      // 页面左右边距（默认档）
-    // 20261019 布局重构规范：页面左右边距统一 20dp（对齐参考实现 HomeScreen.kt:137）
+    // 20261019 布局重构规范：页面左右边距统一 20dp（对齐知识库 HomeScreen.kt:137）
     val pageLg = 20.dp    // 页面左右边距（大档：搜索/书架/详情/分类行）
     val barH = 40.dp      // 分类行 / 面板行高
     val searchH = 48.dp   // 搜索栏总高

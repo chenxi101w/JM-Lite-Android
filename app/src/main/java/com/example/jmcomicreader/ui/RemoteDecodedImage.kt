@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.ui
+package com.example.jmreader.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -7,7 +7,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 
 /**
  * 远程图片组件（封面专用）。
@@ -28,12 +30,27 @@ fun RemoteDecodedImage(
     imgUrl: String,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
-    contentDescription: String? = null
+    contentDescription: String? = null,
+    /**
+     * v2.0.8：显式像素尺寸。传了就构造 ImageRequest(.size) —— 必须与
+     * [com.example.jmreader.ui.components.PreloadCovers] 用同一个尺寸，
+     * 否则 Coil 内存缓存 key 不一致，预加载不会命中。
+     */
+    requestSize: Pair<Int, Int>? = null,
 ) {
     val phColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
     val placeholder = remember(phColor) { ColorPainter(phColor) }
+    val context = LocalContext.current
+    // 按 url + size 缓存 model：避免每次重组都新建 ImageRequest 导致重新发起加载
+    val model: Any = remember(imgUrl, requestSize, context) {
+        if (requestSize == null) imgUrl
+        else ImageRequest.Builder(context)
+            .data(imgUrl)
+            .size(requestSize.first, requestSize.second)
+            .build()
+    }
     AsyncImage(
-        model = imgUrl,
+        model = model,
         contentDescription = contentDescription,
         modifier = modifier,
         contentScale = contentScale,

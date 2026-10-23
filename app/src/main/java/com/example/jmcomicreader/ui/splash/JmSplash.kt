@@ -6,6 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -106,7 +108,17 @@ fun JmSplash(onFinished: () -> Unit) {
                     ),
                     radius = 900f
                 )
-            ),
+            )
+            // v2.0.8：点一下整屏直接跳过开屏
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {
+                if (!finished) {
+                    finished = true
+                    onFinished()
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         // 接触投影：卡片转动时宽度收窄、浓度不变

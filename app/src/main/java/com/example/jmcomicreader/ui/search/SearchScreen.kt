@@ -12,14 +12,19 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.Arrangement
@@ -28,10 +33,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -58,7 +67,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import android.os.Build
@@ -75,6 +86,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.navigation.NavController
 import com.example.jmreader.data.local.Book
 import com.example.jmreader.ui.LocalBarCollapseProgress
+import com.example.jmreader.ui.LocalBottomBarInset
 import com.example.jmreader.ui.Routes
 import com.example.jmreader.ui.UiState
 import com.example.jmreader.ui.components.ComicGrid
@@ -82,28 +94,10 @@ import com.example.jmreader.ui.components.BackToTopButton
 import com.example.jmreader.ui.components.EmptyState
 import com.example.jmreader.ui.components.ErrorState
 import com.example.jmreader.ui.components.JmChip
-import com.example.jmreader.ui.components.PrettyLoader
 import com.example.jmreader.ui.theme.JmMotion
 import com.example.jmreader.ui.theme.JmSpace
 import com.example.jmreader.ui.theme.jmTween
-import com.example.jmreader.ui.theme.motionDuration
 import kotlinx.coroutines.launch
-
-/**
- * v2.0.4：收放高度修饰符。
- * 在**测量阶段**读取展开高度与收起进度，只触发 layout remeasure、不触发重组；
- * 这是收放动画每帧不掉帧的关键（搜索页有近千行组合代码）。
- */
-private fun Modifier.collapsibleHeight(
-    expandedPx: () -> Float,
-    progress: () -> Float,
-): Modifier = this.then(
-    Modifier.layout { measurable, constraints ->
-        val h = (expandedPx() * (1f - progress())).roundToInt().coerceAtLeast(0)
-        val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
-        layout(placeable.width, h) { placeable.placeRelative(0, 0) }
-    }
-)
 
 /**
  * 轻量版搜索（v1.0.0）：只保留**关键词搜索** + 结果网格（点卡片进详情 / 下载 / 加载更多）。
@@ -221,7 +215,7 @@ fun SearchBody(
     // ⚠️ 分类行里 LazyRow 必须显式给 height —— 在 Row 中即使给了 weight(1f)，
     //    不给高度也会被量满并可能盖住兄弟节点吃掉点击（v1.27.0 搜索框 bug 同源）。
     val catInCollapsible = categoryBarMode != "stay"
-    // v1.28.1：排序枚举按参考实现 `CategoryGroups.kt` 的注释修正。
+    // v1.28.1：排序枚举按知识库 `CategoryGroups.kt` 的注释修正。
     // 关键认知：**月/周排名不是独立的 order 值**，而是 `order=mv` + `time=m/w`。
     //   mr=最新 / tf=最多爱心（界面叫"最多喜欢"） / mv=总排名
     //   v1.28.0 我猜的 md / mv_m / mv_w **全是无效值**。
@@ -242,34 +236,14 @@ fun SearchBody(
     var panelOpen by remember { mutableStateOf(false) }
     BackHandler(enabled = panelOpen) { panelOpen = false }
 
-    // v2.0.7：标题行与搜索栏合并 —— 删掉「首页」文字，搜索框直接占标题位、右缘到下载按钮。
-    // 结构照参考实现（jm-comic-android HomeScreen）：一行只放「输入框 + 右侧操作图标」。
-    val HEADER_ROW = 64f      // 一行：56dp 搜索框 + 48dp 下载按钮
-    val CAT_ROW = 40f
+    // v2.0.8：搜索框 40dp（更扁、圆角 16dp 的圆角矩形，对齐参考的 OutlinedTextField 形状）；
+    // 标题行 48dp，整体再上移；分类行 32dp。
+    val HEADER_ROW = 48f
+    val CAT_ROW = 32f
     val PANEL_ROW = 40f
-    val expandedDp = HEADER_ROW +
-        (if (catInCollapsible) CAT_ROW + (if (sortOptionsExpanded) PANEL_ROW else 0f) else 0f)
-
-    // v2.0.4：头部不再自己做 NestedScroll —— 在**布局阶段**读取 MainScaffold 的全局收起进度，
-    // 与底部导航同一方向、同一阈值、同一段动画；且收放动画不触发整页重组。
-    val collapseState = LocalBarCollapseProgress.current
     val density = LocalDensity.current
-    // 无结果时强制常驻（没东西可滚，藏起来等于把搜索入口也弄没了）。
-    val noResults = (state as? UiState.Success)?.data?.isNotEmpty() == false
-    // 排序面板开合仍要平滑：先把「展开目标高度」做成动画，再乘以全局收起进度。
-    val expandedAnim = remember { Animatable(expandedDp) }
-    LaunchedEffect(expandedDp) {
-        val expanding = expandedDp > expandedAnim.value
-        expandedAnim.animateTo(
-            expandedDp,
-            tween(
-                durationMillis = motionDuration(
-                    if (expanding) JmMotion.CONTENT else JmMotion.COLLAPSE, context
-                ),
-                easing = if (expanding) JmMotion.EaseDecel else JmMotion.EaseAccel
-            )
-        )
-    }
+    // v2.0.8：底栏玻璃要透出内容，网格底部留出栏高（内容从栏后滚过）。
+    val bottomInset = LocalBottomBarInset.current
 
     // 统一动作：用关键词发起一次搜索 + 收键盘 + 回到顶部
     val runSearch: (String) -> Unit = { kw ->
@@ -294,88 +268,27 @@ fun SearchBody(
         }
     }
 
+    // ── v2.0.8：头部改成覆盖层，和网格互不影响 ─────────────────────
+    // 头部不再自己跟滚动偏移，而是复用底栏的 collapse 进度（同一阈值、同一段动画）：
+    // 上推收起 / 下拉拉出，完全跟导航一致；收起时网格整体上移同样距离，
+    // 漫画填满顶部，不会在头部下面留一条空白。
+    val headerOverlayDp = HEADER_ROW +
+        if (catInCollapsible) CAT_ROW + (if (sortOptionsExpanded) PANEL_ROW else 0f) else 0f
+    val headerOverlayPx = with(density) { headerOverlayDp.dp.toPx() }
+    // v2.0.8：头部要能一直滑出**屏幕最顶部**（越过状态栏/摄像头），
+    // 所以覆盖层容器从屏幕 y=0 开始，内容再自行 pad 下状态栏高度。
+    val statusBarDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarPx = with(density) { statusBarDp.toPx() }
+    val collapseState = LocalBarCollapseProgress.current
+
     Column(
         modifier = Modifier
             .padding(padding)
             .fillMaxSize()
     ) {
-        // ① 可收放区：搜索栏（含 scroll 模式下的分类行 + 排序面板）
-        // v2.0.3：取消「出血到屏幕边」方案 —— 实测标题「首页」和第一个分类 chip 都被裁掉左半边。
-        // 现在统一走页面 20dp 页边距：标题左缘、分类 chip 左缘、搜索图标/排序按钮右缘全部对齐到 20dp。
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .collapsibleHeight(
-                    expandedPx = { with(density) { expandedAnim.value.dp.toPx() } },
-                    progress = { if (noResults) 0f else collapseState.value }
-                )
-                .clipToBounds()
-        ) {
-            Column(Modifier.fillMaxWidth()) {
-                // ── 标题行（v2.0.7）：搜索框 + 下载，不再有「首页」文字 ──
-                // 搜索框 weight(1f) 占满左半到下载按钮左侧，右缘正好抵到下载图标；
-                // 下载按钮保持 48dp 热区，右缘仍对齐页面 20dp 边距。
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(HEADER_ROW.dp)
-                        .testTag("screen_home_title_row"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IosSearchField(
-                        value = keyword,
-                        onValueChange = { vm.setKeyword(it) },
-                        onSearch = { kw ->
-                            val t = kw.trim()
-                            if (t.isNotBlank()) runSearch(t)
-                        },
-                        onFocusChange = { focused -> if (focused) panelOpen = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("screen_home_search_header"),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    IconButton(
-                        onClick = { nav.navigate(Routes.DOWNLOADS) },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("screen_home_btn_download")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Download,
-                            contentDescription = "下载",
-                            modifier = Modifier.size(24.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                if (catInCollapsible) {
-                    CategoryFilterRow(
-                        categories = homeCategories,
-                        keyword = keyword,
-                        onPick = { cat ->
-                            if (cat.isBlank()) vm.setKeyword("")   // 「全部」= 清空筛选
-                            else if (keyword.trim() != cat) runSearch(cat)
-                        },
-                        sortLabel = sortLabel,
-                        sortOpen = sortOptionsExpanded,
-                        onToggleSort = { vm.setSortOptionsExpanded(!sortOptionsExpanded) },
-                    )
-                    if (sortOptionsExpanded) {
-                        SortPanel(
-                            options = sortOpts,
-                            current = curSort,
-                            onPick = { applySort(it) },
-                        )
-                    }
-                }
-            }
-        }
-
-        // ② 常驻区：分类栏 mode=stay 时，分类行与排序面板不参与收放
+        // ② 常驻分类栏（mode=stay）：保持在网格上方，不参与收放
         if (!catInCollapsible) {
             CategoryFilterRow(
-                // v2.0.3：不再出血，跟随页面 20dp 边距，chip 与「最新」按钮都完整可见。
                 categories = homeCategories,
                 keyword = keyword,
                 onPick = { cat ->
@@ -388,14 +301,12 @@ fun SearchBody(
             )
             if (sortOptionsExpanded) {
                 SortPanel(
-                    // v2.0.3：排序面板同样跟随页面边距
                     options = sortOpts,
                     current = curSort,
                     onPick = { applySort(it) },
                 )
             }
         }
-
 
         // ── v1.32.0：内容区 + 毛玻璃搜索历史面板 ─────────────────────────
         // v1.33.0：毛玻璃范围修正（用户反馈「模糊是只有历史记录的那个框是模糊的」）。
@@ -424,19 +335,13 @@ fun SearchBody(
                         }
                     }
             ) {
-                // 未搜索过：显示引导空态（而不是转圈）。视觉规范 S4/S5/S6 + §3.2：换统一 EmptyState 组件
-                // （v1.32.0：原流内「搜索历史」区块已移入毛玻璃覆盖面板）
-                if (!searched) {
-                    EmptyState(
-                        icon = Icons.Filled.Search,
-                        title = "输入关键词开始搜索",
-                        hint = "支持关键词 / 作者 / 标签 / JM 号",
-                    )
-                } else when (val s = state) {
-                    UiState.Loading -> Column(
-                        modifier = Modifier.fillMaxWidth().padding(top = 56.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) { PrettyLoader() }
+                // v2.0.8：未搜索时不渲染任何引导空态 —— 去掉大搜索图标、
+                // 「输入关键词开始搜索」和「支持关键词 / 作者 / 标签 / JM 号」，
+                // 直接留页面背景（用户明确要求全部删掉）。
+                if (searched) when (val s = state) {
+                    // v2.0.8：转圈换成封面骨架屏 —— 位置在展开头部下方，
+                    // 用户搜索时一眼能看到，也不再是机械打转的圈。
+                    UiState.Loading -> SearchSkeleton(topPadding = statusBarDp + headerOverlayDp.dp)
                     // 视觉规范 S15：错误态换 ErrorState + 重试（重调 vm.onSearch()）
                     is UiState.Error -> ErrorState(
                         message = "错误: ${s.message}",
@@ -466,10 +371,13 @@ fun SearchBody(
                             }
                         }
                     },
-                    modifier = Modifier.fillMaxSize().padding(top = 12.dp),
+                    modifier = Modifier.fillMaxSize(),
                     state = gridState,
                     columns = gridColumns,
                     cardStyle = cardStyle,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        bottom = bottomInset
+                    ),
                     // 动效规范 §2.7③：搜索结果网格打开条目进场
                     entrance = true,
                     onDownload = { vm.download(it) },
@@ -528,21 +436,169 @@ fun SearchBody(
                     onPick = { runSearch(it) },
                     // v1.33.0：面板在其自身矩形内对这份内容层做局部毛玻璃
                     blurSource = contentLayer,
+                    // 内容区从屏幕顶部开始，历史面板落在头部玻璃层下方
+                    topOffset = statusBarDp + headerOverlayDp.dp + 8.dp,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 8.dp)
+                        .padding(top = statusBarDp + headerOverlayDp.dp + 8.dp)
                         .testTag("screen_home_panel_history"),
                 )
+            }
+            // ① 头部：浮在网格之上，按底栏 collapse 同步滑出屏幕顶部。
+            // 网格不做任何布局位移/顶部 padding —— 封面不会被头部带走；
+            // 头部是半透明玻璃，漫画从它后面滚过，收起后直接露出来。
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .height(statusBarDp + headerOverlayDp.dp)
+                    .clipToBounds()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .offset {
+                            IntOffset(
+                                0,
+                                -((statusBarPx + headerOverlayPx) * collapseState.value).roundToInt()
+                            )
+                        }
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                                )
+                            )
+                        )
+                        .padding(top = statusBarDp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(HEADER_ROW.dp)
+                            .testTag("screen_home_title_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IosSearchField(
+                            value = keyword,
+                            onValueChange = { vm.setKeyword(it) },
+                            onSearch = { kw ->
+                                val t = kw.trim()
+                                if (t.isNotBlank()) runSearch(t)
+                            },
+                            onFocusChange = { focused -> if (focused) panelOpen = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("screen_home_search_header"),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        IconButton(
+                            onClick = { nav.navigate(Routes.DOWNLOADS) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("screen_home_btn_download")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Download,
+                                contentDescription = "下载",
+                                modifier = Modifier.size(24.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (catInCollapsible) {
+                        CategoryFilterRow(
+                            categories = homeCategories,
+                            keyword = keyword,
+                            onPick = { cat ->
+                                if (cat.isBlank()) vm.setKeyword("")   // 「全部」= 清空筛选
+                                else if (keyword.trim() != cat) runSearch(cat)
+                            },
+                            sortLabel = sortLabel,
+                            sortOpen = sortOptionsExpanded,
+                            onToggleSort = { vm.setSortOptionsExpanded(!sortOptionsExpanded) },
+                        )
+                        if (sortOptionsExpanded) {
+                            SortPanel(
+                                options = sortOpts,
+                                current = curSort,
+                                onPick = { applySort(it) },
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
-// ── v1.28.0 新增组件：iOS 风顶部区 ──────────────────────────────────
 
 /**
- * 搜索栏（v2.0.7，照参考实现 `HomeScreen.SearchBarHeader`）。
+ * v2.0.8：搜索中的封面骨架屏（替代转圈）。
  *
- * 参考实现用的是 `OutlinedTextField`：高 56dp、圆角 24dp、1dp 描边、
+ * 两列 × 三行占位卡，整体做 0.32→0.78 的呼吸透明度；位置在展开头部下方，
+ * 用户点搜索后立刻能在内容区看到，不再是一个藏在头部后面的小转圈。
+ */
+@Composable
+private fun SearchSkeleton(topPadding: Dp) {
+    val cs = MaterialTheme.colorScheme
+    val transition = rememberInfiniteTransition(label = "search_skeleton")
+    val alpha by transition.animateFloat(
+        initialValue = 0.32f,
+        targetValue = 0.78f,
+        animationSpec = infiniteRepeatable(
+            tween(820, easing = FastOutSlowInEasing),
+            RepeatMode.Reverse
+        ),
+        label = "skeleton_alpha"
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = topPadding + 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        repeat(3) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                repeat(2) {
+                    Column(Modifier.weight(1f)) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(0.75f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(cs.surfaceVariant.copy(alpha = alpha))
+                        )
+                        Box(
+                            Modifier
+                                .padding(top = 8.dp)
+                                .fillMaxWidth(0.82f)
+                                .height(14.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(cs.surfaceVariant.copy(alpha = alpha))
+                        )
+                        Box(
+                            Modifier
+                                .padding(top = 6.dp)
+                                .fillMaxWidth(0.5f)
+                                .height(11.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(cs.surfaceVariant.copy(alpha = alpha))
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 搜索栏（v2.0.7，照知识库 `HomeScreen.SearchBarHeader`）。
+ *
+ * 知识库用的是 `OutlinedTextField`：高 56dp、圆角 24dp、1dp 描边、
  * 聚焦时描边变 primary、右侧 trailing 搜索图标（primary 色）、占位文案
  * 「搜索漫画名称 / 作者 / 标签」。这里继续用 [BasicTextField] 自绘，只是把
  * 外观对齐参考：**描边 + 24dp 圆角 + 右侧 primary 搜索图标**，高度固定 56dp。
@@ -556,17 +612,25 @@ private fun IosSearchField(
     modifier: Modifier = Modifier,
     onFocusChange: (Boolean) -> Unit = {},
 ) {
-    // 高度由外层 Box(56dp) 决定，BasicTextField(fillMaxSize) 填满，避免塌成文本高度。
+    // 高度由外层 Box(40dp) 决定，BasicTextField(fillMaxSize) 填满，避免塌成文本高度。
     var focused by remember { mutableStateOf(false) }
     val borderColor = if (focused) MaterialTheme.colorScheme.primary
     else MaterialTheme.colorScheme.outlineVariant
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .clip(RoundedCornerShape(24.dp))              // 对齐参考：24dp 圆角
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, borderColor, RoundedCornerShape(24.dp))
+            .height(40.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                // v2.0.8：上亮下透的玻璃渐变，比纯白填充更有质感
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.62f)
+                    )
+                )
+            )
+            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
     ) {
         BasicTextField(
             value = value,
@@ -660,6 +724,7 @@ private fun SearchHistoryPanel(
     onPick: (String) -> Unit,
     modifier: Modifier = Modifier,
     blurSource: androidx.compose.ui.graphics.layer.GraphicsLayer? = null,
+    topOffset: androidx.compose.ui.unit.Dp = 8.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val apiSupportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -673,8 +738,8 @@ private fun SearchHistoryPanel(
                 .asComposeRenderEffect()
         }
     }
-    // 面板左上角在内容层坐标系里的偏移：调用处 padding(top = 8.dp)、横向贴满
-    val topPadPx = with(LocalDensity.current) { 8.dp.toPx() }
+    // 面板左上角在内容层坐标系里的偏移：调用处 padding(top = topOffset)
+    val topPadPx = with(LocalDensity.current) { topOffset.toPx() }
     val bgAlpha = if (apiSupportsBlur) 0.60f else 0.85f
     Column(
         modifier = modifier
@@ -743,7 +808,7 @@ private fun CategoryFilterRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp),
+            .height(32.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // ⚠️ 显式 height：Row 内的 LazyRow 不给高度会被量满并吃掉兄弟节点点击

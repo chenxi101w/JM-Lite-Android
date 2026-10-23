@@ -1,4 +1,4 @@
-﻿@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class)
 package com.example.jmreader.ui.settings
 
 import android.content.Context
@@ -56,6 +56,7 @@ import androidx.navigation.NavController
 import com.example.jmreader.BuildConfig
 import com.example.jmreader.R
 import com.example.jmreader.ui.JmViewModelFactory
+import com.example.jmreader.ui.LocalBottomBarInset
 import com.example.jmreader.ui.MainScaffold
 import com.example.jmreader.ui.Routes
 import com.example.jmreader.ui.theme.JmShape
@@ -112,7 +113,9 @@ fun SettingsScreen(nav: NavController, factory: JmViewModelFactory) {
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 // 20261019 规范 §1.6①：页面边距 16 → 20（与头部 h20 一致）
-                .padding(horizontal = JmSpace.pageLg),
+                .padding(horizontal = JmSpace.pageLg)
+                // v2.0.8：底栏玻璃透出内容，滚动内容底部留出栏高。
+                .padding(bottom = LocalBottomBarInset.current),
             horizontalAlignment = Alignment.Start
         ) {
             AppHeader(context)

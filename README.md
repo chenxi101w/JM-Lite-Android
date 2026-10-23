@@ -2,7 +2,7 @@
 
 > 纯原生 Kotlin + Jetpack Compose 的 JM 漫画搜索 / 阅读 / 下载客户端。
 > **轻量版只保留「首页搜索 + 书架 + 设置」三 Tab**，与完整版 `Android-JM`（`com.example.jmcomicreader`，7.x）是两个独立工程。
-> **当前版本：2.0.7（versionCode 207）**，版本号以 `app/build.gradle.kts` 为唯一真源。
+> **当前版本：2.0.8（versionCode 208）**，版本号以 `app/build.gradle.kts` 为唯一真源。
 
 ---
 

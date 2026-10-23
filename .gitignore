@@ -16,3 +16,5 @@ replay_pid*.log
 JM-Lite-Android/
 # git filter-branch 的临时目录（曾在项目根生成，勿误提交）
 .git-rewrite/
+# 本地参考资料（知识库资料 / 解包资源 / 实测帧），不随源码发布
+test/

@@ -11,7 +11,7 @@
 | 类型 | **`android-native`**（`build.gradle.kts` + 无 `app/src/main/python/`） |
 | 仓库 | `chenxi101w/JM-Lite-Android`（remote 走 SSH 443，免加速器） |
 | 路径 | `D:\code\02-游戏漫画\Android-JM-Lite` |
-| 当前版本 | **v2.0.7（versionCode 207）**，真源 = `app/build.gradle.kts` |
+| 当前版本 | **v2.0.8（versionCode 208）**，真源 = `app/build.gradle.kts` |
 | 定位 | 第三方 JM 客户端，手机端轻量版；UI / 交互对齐同类成熟实现 |
 
 ## 2. 技术与组件框架
@@ -40,9 +40,9 @@ Compose + Material 3 + navigation-compose · OkHttp（自建签名/解密客户�
 - **不做**桌面版（桌面全量版 = `jmcomicreader`、轻量版 = `jmcomicreader-lite`，各自独立仓库）
 - **不做**服务端 / 账号体系
 - **不引入** Python / Chaquopy（保持纯原生）
-- **不复制**第三方 App 的代码：参考实现被加固，只当**事实来源**（接口语义 / 字符串常量 / 资源值），**不做代码复刻**
+- **不复制**外部实现的代码：知识库资料只当**事实来源**（接口语义 / 字符串常量 / 资源值），**不做代码复刻**
 
-**合规红线**：参考实现的解包资料属**技术学习资料**，不进本项目源码目录。
+**合规红线**：知识库资料属**技术学习资料**，不进本项目源码目录。
 
 ## 5. 开发备注
 

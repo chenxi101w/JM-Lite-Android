@@ -67,7 +67,7 @@ object Routes {
 /**
  * 轻量版底部导航：书架 / 搜索 / 设置。
  *
- * v1.27.0（照抄参考实现 `jm-comic-android` 的 CompactBottomBar 逐项对齐）：
+ * v1.27.0（照抄知识库 `知识库` 的 CompactBottomBar 逐项对齐）：
  *  - 图标换成**市面最常见**的三个：`Bookmarks` / `Search` / `Settings`；
  *  - 配色从 v1.6.3 的「三色跳脱」（琥珀/青/紫）改为**相邻色相渐变**（橙/青蓝/紫），
  *    远看仍分得清、近看是一套；图标用 `Brush` 走渐变，文字取渐变深色端。
@@ -77,16 +77,16 @@ enum class TopLevelRoute(
     val label: String,
     /** 选中态图标（实心）。 */
     val icon: ImageVector,
-    /** 未选中态图标（线性）—— v1.22.1 起按参考实现的做法：选中/未选中换图标字形，
+    /** 未选中态图标（线性）—— v1.22.1 起按知识库的做法：选中/未选中换图标字形，
      *  这样「当前在哪一栏」不靠指示器动画也能一眼看出。 */
     val iconIdle: ImageVector,
     /** v1.27.2：去掉「每个 Tab 一个色」的方案。
-     *  实测参考实现（录屏量像素）的选中态是**纯黑图标 + 黑色加粗文字**，
+     *  实测知识库（实测量像素）的选中态是**纯黑图标 + 黑色加粗文字**，
      *  未选中是灰色，没有任何渐变/背景药丸/指示器。跟随参考 -> 这里不再存颜色，
      *  由 CompactTabBar 统一取 `onSurface`（黑）/`onSurfaceVariant`（灰）。 */
 ) {
     // v1.28.0：原「搜索」页升为「首页」并提到第一位（用户：「咱们搜索页改成首页（第一页）」）。
-    // 图标跟着语义走：搜索 -> 首页用 Home（与参考实现的「首页」一致）。
+    // 图标跟着语义走：搜索 -> 首页用 Home（与知识库的「首页」一致）。
     DISCOVER(Routes.SEARCH, "首页", Icons.Filled.Home, Icons.Outlined.Home),
     LIBRARY(Routes.LIBRARY, "书架", Icons.Filled.Bookmarks, Icons.Outlined.Bookmarks),
     SETTINGS(Routes.SETTINGS, "设置", Icons.Filled.Settings, Icons.Outlined.Settings),
@@ -125,8 +125,8 @@ fun AppNavHost(factory: JmViewModelFactory, startRoute: String = Routes.SEARCH) 
     // v1.23.0：详情页 VM 也提升到 NavHost 作用域 —— 它内部有「同一本不重拉」缓存，
     // 但页面作用域的 VM 一离开就销毁，从详情页切 Tab 再回来会重新转圈拉一遍。
     val detailVm: DetailViewModel = viewModel(factory = factory)
-    // ── v1.22.0：转场改为参考实现那套「iOS 风格 push/pop」───────────────
-    // 对照 1976764/jm-comic-android 的 AppNavigation.kt（用户说的「人家」）：
+    // ── v1.22.0：转场改为知识库那套「iOS 风格 push/pop」───────────────
+    // 对照知识库的 AppNavigation.kt（用户说的「人家」）：
     //   enter：新页从右侧**整屏滑入** 250ms；
     //   exit ：当前页向左移 **1/4 屏** 250ms（视差，制造纵深）；
     //   popExit：当前页向右整屏滑出 + 渐隐 220ms；popEnter：上一页淡入 220ms。

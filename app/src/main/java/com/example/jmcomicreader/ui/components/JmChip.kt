@@ -18,7 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.example.jmreader.ui.theme.JmMotion
@@ -26,7 +26,7 @@ import com.example.jmreader.ui.theme.JmSpace
 import com.example.jmreader.ui.theme.jmTween
 
 /**
- * 筛选 chip（v2.0.7 按参考实现 `HomeScreen` 的 `FilterChip` 重做）。
+ * 筛选 chip（v2.0.7 按知识库 `HomeScreen` 的 `FilterChip` 重做）。
  *
  * 参考：M3 FilterChip，圆角 20dp，选中 = primary 底 + onPrimary 字；
  * 未选中 = 透明底 + 1dp outlineVariant 描边 + onSurfaceVariant 字。
@@ -51,14 +51,32 @@ fun JmChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
             .background(
-                if (selected) MaterialTheme.colorScheme.primary
-                else if (pressed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-                else Color.Transparent
+                when {
+                    selected -> Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.98f),
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.74f)
+                        )
+                    )
+                    pressed -> Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                        )
+                    )
+                    // v2.0.8：未选中 = 上亮下透的玻璃渐变，平色页面上也有玻璃质感
+                    else -> Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                        )
+                    )
+                }
             )
             .border(
                 width = 1.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.outlineVariant,
+                color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.90f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.60f),
                 shape = shape
             )
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)

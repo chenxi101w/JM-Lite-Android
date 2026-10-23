@@ -1,5 +1,6 @@
 ﻿package com.example.jmreader.ui.theme
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,4 +29,34 @@ object ThemeState {
 
     /** Android 12+ 动态取色（Material You）。true 时忽略 themeStyle，跟随壁纸取色。v1.16.0 默认改 false：让暮紫主题默认可见。 */
     var useDynamicColor by mutableStateOf(false)
+}
+
+/**
+ * v2.0.8：底部导航栏的独立美术风格。
+ * 设置页可切换；长按导航栏任意 Tab 也会循环切换并持久化。
+ */
+object NavStyleState {
+    /** aurora 极光彩玻（默认）/ frost 冷白玻璃 / neon 霓虹玻璃 / mono 极简玻璃。 */
+    var style by mutableStateOf("aurora")
+
+    val options = listOf(
+        "aurora" to "极光彩玻",
+        "frost" to "冷白玻璃",
+        "neon" to "霓虹玻璃",
+        "mono" to "极简玻璃"
+    )
+
+    /** 当前风格的显示名。 */
+    fun labelOf(value: String = style): String =
+        options.firstOrNull { it.first == value }?.second ?: value
+
+    /** 循环到下一套风格，持久化，返回新风格显示名。 */
+    fun cycle(context: Context): String {
+        val values = options.map { it.first }
+        val next = values[(values.indexOf(style).coerceAtLeast(0) + 1) % values.size]
+        style = next
+        context.getSharedPreferences("jmcomic_prefs", Context.MODE_PRIVATE)
+            .edit().putString("nav_style", next).apply()
+        return labelOf(next)
+    }
 }

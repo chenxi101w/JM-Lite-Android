@@ -3,7 +3,11 @@
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
+import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Bundle
+import android.util.Log
+import android.view.Display
 import java.util.Calendar
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,6 +29,7 @@ import com.example.jmreader.ui.JmViewModelFactory
 import com.example.jmreader.ui.LocalShowHints
 import com.example.jmreader.ui.ShowHintsState
 import com.example.jmreader.ui.theme.JMComicTheme
+import com.example.jmreader.ui.theme.NavStyleState
 import com.example.jmreader.ui.theme.ThemeState
 import com.example.jmreader.ui.theme.themeBackground
 import com.example.jmreader.ui.splash.JmSplash
@@ -42,6 +47,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // v2.0.8：先把窗口刷新率拉到设备支持的最高档。
+        // 国产 ROM（vivo/iQOO 等）默认把第三方 App 限在 60Hz，Compose 的滚动与
+        // Animatable 动画都会按 60Hz 出帧 —— 表现就是「动画只有 60Hz、发涩」。
+        // 窗口声明 preferredRefreshRate 后，系统会切到同分辨率的最高刷模式。
+        enableHighRefreshRate()
         // ── v6.0.0 MD3：开启 edge-to-edge，让内容延伸到状态栏/导航栏下方 ──
         enableEdgeToEdge()
 
@@ -52,6 +62,8 @@ class MainActivity : ComponentActivity() {
         ThemeState.themeStyle = prefs.getString("theme_style", "clean") ?: "clean"
         ThemeState.nightStart = prefs.getString("night_mode_start", "22:00") ?: "22:00"
         ThemeState.nightEnd = prefs.getString("night_mode_end", "06:00") ?: "06:00"
+        // 底栏玻璃风格（v2.0.8）
+        NavStyleState.style = prefs.getString("nav_style", "aurora") ?: "aurora"
         // 动态取色：Android 12+ 默认开启，低版本强制关
         ThemeState.useDynamicColor = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             prefs.getBoolean("dynamic_color", false)
@@ -121,6 +133,43 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * v2.0.8：请求设备支持的最高刷新率（同分辨率内）。
+     *
+     * 为什么需要：vivo / iQOO 等国产 ROM 默认把未适配的第三方 App 锁在 60Hz。
+     * Compose 的滚动、Animatable、animateFloatAsState 全部走 Choreographer，
+     * 显示 60Hz 时动画就只出 60 帧 —— 主观感受就是「动画不流畅 / 发涩」，
+     * 与动画时长、easing 无关。
+     *
+     * 做法：只在**当前分辨率**内挑最高刷模式，避免为了高刷把 1.5K 降到 1080P；
+     * 既设置 preferredDisplayModeId（部分 ROM 只认这个），也设置 preferredRefreshRate
+     * （另一些 ROM 只认这个）。若当前分辨率没有更高刷模式，则不动，避免降分辨率。
+     */
+    private fun enableHighRefreshRate() {
+        val display: Display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay
+        } ?: return
+        val current = display.mode
+        val best = display.supportedModes
+            .filter {
+                it.physicalWidth == current.physicalWidth &&
+                    it.physicalHeight == current.physicalHeight
+            }
+            .maxByOrNull { it.refreshRate } ?: return
+        if (best.refreshRate <= 60.5f) return
+        window.attributes = window.attributes.apply {
+            preferredDisplayModeId = best.modeId
+            preferredRefreshRate = best.refreshRate
+        }
+        Log.i(
+            "JmPerf",
+            "高刷请求：${current.refreshRate}Hz → ${best.refreshRate}Hz（mode ${best.modeId}）"
+        )
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

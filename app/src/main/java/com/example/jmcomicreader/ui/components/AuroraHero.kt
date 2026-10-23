@@ -51,9 +51,9 @@ import kotlin.math.abs
 import kotlin.math.cos
 
 /**
- * 关于页顶部展示卡（v1.21.0 按参考实现重做）。
+ * 关于页顶部展示卡（v1.21.0 按知识库重做）。
  *
- * **这一版的两处「照搬」**（对照 1976764/jm-comic-android 的 AboutScreen，即用户说的「人家」）：
+ * **这一版的两处「照搬」**（对照知识库的 AboutScreen，即用户说的「人家」）：
  *  1. **模糊色块漂移背景** —— 用户夸的「3D 渐变」真身：从 12 色调色板随机取 3 个颜色，
  *     各画一个大圆（径向渐变：中心实色 → 30% → 透明），六个**独立周期**的 X/Y 位移动画
  *     （8~13 秒、FastOutSlowIn、Reverse），整体套 `blur`。所以它是**慢慢流动的柔光**，
@@ -118,7 +118,7 @@ fun AuroraHeroCard(
     val x3 by transition.animateFloat(30f, -50f, infiniteRepeatable(tween(11_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "x3")
     val y3 by transition.animateFloat(80f, -70f, infiniteRepeatable(tween(13_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "y3")
 
-    // 每次进页面随机取 3 色（与参考实现同做法）
+    // 每次进页面随机取 3 色（与知识库同做法）
     val colors = remember { BlobColors.shuffled().take(3) }
     val dim = if (scheme.surface.luma() > 0.5f) 1f else 0.7f
 

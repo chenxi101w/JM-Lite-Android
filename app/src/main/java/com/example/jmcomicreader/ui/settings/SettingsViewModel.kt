@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.ui.settings
+package com.example.jmreader.ui.settings
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -186,6 +186,12 @@ class SettingsViewModel(
         prefs.edit().putString("theme_style", style).apply()
         ThemeState.themeStyle = style   // 更新全局状态 → MainActivity 即时重组
         _themeStyle.value = style
+    }
+
+    /** 切换底栏玻璃风格（v2.0.8）：即时生效并持久化。 */
+    fun setNavStyle(style: String) {
+        prefs.edit().putString("nav_style", style).apply()
+        com.example.jmreader.ui.theme.NavStyleState.style = style
     }
 
     /** 切换应用图标（v5.0.x）：通过启用/禁用 activity-alias 实现。 */

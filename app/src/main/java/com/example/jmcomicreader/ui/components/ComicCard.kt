@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.ui.components
+package com.example.jmreader.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -175,17 +175,49 @@ fun ComicGrid(
             delay(600)
             entranceOn.value = false
         }
+        // v2.0.8：滚动开始后不再给「刚进入视口」的卡片补进场动画。
+        // 判断放在 jmEnter 的协程里（lambda 延迟读取），不会因为滚动状态变化
+        // 让已显示的卡片重组 —— 避免滚动起步时反而卡一帧。
+        val gridStateInner = state ?: rememberLazyGridState()
+
+        // ── v2.0.8：照知识库做封面预加载 ─────────────────────────────
+        // 1) effectiveColumns 与下面的 GridCells 一致；
+        // 2) coverSize 同时传给 PreloadCovers 和 ComicCard，保证 Coil 缓存 key 相同；
+        // 3) coversByIndex 与 LazyGrid item index 对齐（header/分隔线/footer 用 null 占位）。
+        val effectiveColumns = if (columns > 0) columns else 2
+        val coverSize = rememberCardImageSize(effectiveColumns)
+        val hasHeader = header != null
+        val hasFooter = footer != null
+        val hasDivider = unfinished.isNotEmpty() && finished.isNotEmpty()
+        val hasBottomSpacer = bottomSpacer > 0.dp
+        val coversByIndex = remember(
+            unfinished, finished, hasHeader, hasFooter, hasDivider, hasBottomSpacer
+        ) {
+            buildList<String?> {
+                if (hasHeader) add(null)
+                unfinished.forEach { add(it.coverUrl) }
+                if (hasDivider) add(null)
+                finished.forEach { add(it.coverUrl) }
+                if (hasFooter) add(null)
+                if (hasBottomSpacer) add(null)
+            }
+        }
+        PreloadCovers(
+            gridState = gridStateInner,
+            coversByIndex = coversByIndex,
+            columns = effectiveColumns
+        )
+
         LazyVerticalGrid(
-            state = state ?: rememberLazyGridState(),
+            state = gridStateInner,
             // v7.0.2：自适应分支由 Adaptive(minSize = 108.dp) 改为固定 3 列。
             // 原因：Adaptive 的列数是 floor((可用宽 + 间距) / (minSize + 间距))，
             // 108dp + 12dp 间距在常见的 360dp 屏（去掉页面左右 12dp 内边距后可用约 336dp）上
             // 算出来 floor(348 / 120) = 2 列 —— 卡片过宽、一屏信息量太少，用户明确要 3 列。
             // 仍保留 columns > 0 时按设置固定，只有「自适应」这一档被钉成 3 列。
-            // v1.28.1：默认列数 3 → **2**（学参考实现的「精选流」观感，用户确认默认 2 列）。
+            // v1.28.1：默认列数 3 → **2**（学习知识库的「精选流」观感，用户确认默认 2 列）。
             // 密度可在「设置 → 搜索 → 网格密度」切 2/3/4。
-            columns = if (columns > 0) GridCells.Fixed(columns)
-            else GridCells.Fixed(2),
+            columns = GridCells.Fixed(effectiveColumns),
             modifier = modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -203,7 +235,11 @@ fun ComicGrid(
                 book = book,
                 onClick = { onBookClick(book) },
                 onLongClick = onBookLongClick?.let { cb -> { cb(book) } },
-                modifier = Modifier.fillMaxWidth().jmEnter(i, entranceOn.value),
+                modifier = Modifier.fillMaxWidth().jmEnter(
+                    i,
+                    entranceOn.value,
+                    shouldAnimate = { !gridStateInner.isScrollInProgress }
+                ),
                 onDownload = onDownload,
                 isDownloading = downloadingIds.contains(book.id),
                 isDownloaded = downloadedIds.contains(book.id),
@@ -214,6 +250,7 @@ fun ComicGrid(
                 isSelected = selectedIds.contains(book.id),
                 finished = finishedIds.contains(book.id),
                 grayed = grayedIds.contains(book.id),
+                coverSize = coverSize,
             )
         }
             if (unfinished.isNotEmpty() && finished.isNotEmpty()) {
@@ -268,6 +305,7 @@ fun ComicGrid(
                     isSelected = selectedIds.contains(book.id),
                     finished = finishedIds.contains(book.id),
                     grayed = grayedIds.contains(book.id),
+                    coverSize = coverSize,
                 )
             }
             footer?.let {
@@ -349,11 +387,13 @@ fun ComicCard(
     grayed: Boolean = false,
     /**
      * v1.28.1：卡片风格（设置项 card_style）。
-     *  - `clean`     **干净优先**（默认，照参考实现）：没有卡片容器/边框/阴影，
+     *  - `clean`     **干净优先**（默认，照知识库）：没有卡片容器/边框/阴影，
      *                封面 + 两行标题 + 一行作者，直接铺在页面底上。
      *  - `immersive` **大图流**：封面底部加渐变遮罩，标题压在封面上，封面下只留一行作者。
      */
     cardStyle: String = "clean",
+    /** v2.0.8：封面请求尺寸（px）。与 PreloadCovers 共用，确保 Coil 缓存 key 一致。 */
+    coverSize: Pair<Int, Int>? = null,
 ) {
     val tk = rememberCardTokens()
     val immersive = cardStyle == "immersive"
@@ -361,8 +401,9 @@ fun ComicCard(
 
     Column(
         modifier = modifier
-            // 灰显（hideMode=gray 已下载隐藏模式）整卡淡化，保留可读性
-            .alpha(if (grayed) 0.6f else 1f)
+            // v2.0.8：只有灰显态才加 alpha 图层。原来无条件 .alpha(1f) 会让**每张卡**
+            // 都多一层离屏合成，网格滚动时 8~10 张卡叠加明显吃 GPU。
+            .then(if (grayed) Modifier.alpha(0.6f) else Modifier)
             .clip(RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
@@ -380,7 +421,8 @@ fun ComicCard(
                 imgUrl = book.coverUrl,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
-                contentDescription = book.title
+                contentDescription = book.title,
+                requestSize = coverSize
             )
             // 已看完 / 已下载灰显 → 半透明蒙层
             CoverOverlay(
