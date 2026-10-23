@@ -1,18 +1,12 @@
 # JM 手机轻量版（JM Lite · Android）
 
+![JM Lite v2.0.8 预览](docs/preview/v2.0.8-preview.png)
+
 > 纯原生 Kotlin + Jetpack Compose 的 JM 漫画搜索 / 阅读 / 下载客户端。
 > **轻量版只保留「首页搜索 + 书架 + 设置」三 Tab**，与完整版 `Android-JM`（`com.example.jmcomicreader`，7.x）是两个独立工程。
 > **当前版本：2.0.8（versionCode 208）**，版本号以 `app/build.gradle.kts` 为唯一真源。
 
----
-
-## 🖼 预览
-
-![JM Lite v2.0.8 预览](docs/preview/v2.0.8-preview.png)
-
-**v2.0.8 变阻器导航**：48dp 悬浮玻璃胶囊 + 1:1 跟手滑块，松手自动吸附；四套彩色玻璃风格（极光彩玻 / 冷白玻璃 / 霓虹玻璃 / 极简玻璃）可在设置切换，长按导航循环。
-
-> 最新发布：[v2.0.8 Release](https://github.com/chenxi101w/JM-Lite-Android/releases/tag/v2.0.8)（预览图 + debug APK）
+**v2.0.8 变阻器导航**：48dp 悬浮玻璃胶囊 + 1:1 跟手滑块，松手自动吸附；四套彩色玻璃风格可在设置切换，长按导航循环。[Release 下载](https://github.com/chenxi101w/JM-Lite-Android/releases/tag/v2.0.8)
 
 ---
 
