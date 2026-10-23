@@ -1,5 +1,7 @@
 package com.example.jmreader.ui
 
+import android.util.Log
+
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -470,8 +472,10 @@ fun CompactTabBar(
     val capsuleShape = RoundedCornerShape(24.dp)
     val knobShape = RoundedCornerShape(20.dp)
 
-    // Tab 切换（点击 / 拖动松手共用）
+    // Tab 切换（点击 / 拖动松手共用）。
+    // v2.2.4 起：调用方**必须**在松手瞬间直接调它，不要串在动画后面。
     val go: (String) -> Unit = { route ->
+        Log.d("NavSpeed", "navigate → $route (from $currentRoute)")
         val startDestination = nav.graph.findStartDestination()
         val currentDestId = nav.currentDestination?.id
         if (route == startDestination.route && currentDestId != startDestination.id) {
@@ -657,6 +661,13 @@ fun CompactTabBar(
                             },
                             onDragEnd = {
                                 val target = knobIndex
+                                // ★ v2.2.4：**先切页，再让滑块做吸附动画**。
+                                // 原来顺序反了：`go()` 排在 `knob.animateTo(...)` 之后，
+                                // suspend 会等弹簧收敛才返回（stiffness 460 / damping 0.7 ≈ 0.5~1s），
+                                // 于是「手指已经滑到位、页面慢半拍才换」——就是用户说的变阻器切页慢。
+                                // 导航与动画本来就该解耦：用户松手那一刻意图已确定，没理由等动画。
+                                Log.d("NavSpeed", "dragEnd → go(${routes[target].route})")
+                                go(routes[target].route)
                                 scope.launch {
                                     // 先让 Animatable 接住拖动终点，再关掉 dragging：
                                     // 顺序反了会有一帧读回旧值，滑块会闪一下。
@@ -666,7 +677,6 @@ fun CompactTabBar(
                                         target * tabWPx,
                                         spring(dampingRatio = 0.70f, stiffness = 460f)
                                     )
-                                    go(routes[target].route)
                                 }
                             },
                             onDragCancel = {

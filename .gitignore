@@ -18,3 +18,7 @@ JM-Lite-Android/
 .git-rewrite/
 # 本地参考资料（知识库资料 / 解包资源 / 实测帧），不随源码发布
 test/
+
+# v2.2.4：release/ 下的安装包要进仓库（供 README 直接下载）
+!release/
+!release/*.apk

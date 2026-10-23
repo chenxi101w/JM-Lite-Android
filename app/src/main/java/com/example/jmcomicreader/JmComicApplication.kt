@@ -1,4 +1,4 @@
-﻿package com.example.jmreader
+package com.example.jmreader
 
 import android.app.ActivityManager
 import android.content.Context
@@ -43,8 +43,11 @@ class JmComicApplication : Application() {
         // v1.1.4：后台预热 JSON 接口「线路配置」。
         // 该配置原本只在首次搜索时才拉取（实测约 900ms），会拖慢冷启动后的第一次搜索；
         // 提前在后台拉好，之后搜索直接用内存缓存。
+        // v2.2.0：先 init（拿 Context 读写线路缓存），再体检式预热 —— 并发探测全部候选，
+        // 按可用性 + 耗时排序，坏的进 10 分钟冷却。冷启动首次搜索直接用最快那条。
+        JmApiHost.init(this)
         CoroutineScope(Dispatchers.IO).launch {
-            runCatching { JmApiHost.current() }
+            runCatching { JmApiHost.warmUp() }
                 .onFailure { Log.w("JmApp", "接口线路预热失败，将在首次搜索时重试", it) }
         }
 

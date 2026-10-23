@@ -13,13 +13,12 @@ android {
         applicationId = "com.example.jmreader"
         minSdk = 24
         targetSdk = 34
-        versionCode = 208
-        versionName = "2.0.8"
+        versionCode = 211
+        versionName = "2.2.4"
 
-        // v1.4.0：仅 arm64-v8a（真机为 arm64）。Chaquopy 移除后不再有"多架构重复装 Python 包"的开销。
-        ndk {
-            abiFilters += listOf("arm64-v8a")
-        }
+        // v2.0.9：去掉 abiFilters。原本限制 arm64-v8a 是为避免 Chaquopy 时代多架构重复打包 Python 包；
+        // v1.4.0 移除 Chaquopy 后本项目 **零个 .so**（实测 src/main 下 0 个），这个过滤不再减包，
+        // 只会把 32 位机 / x86 模拟器挡在安装门外。
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

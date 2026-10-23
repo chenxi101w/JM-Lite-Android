@@ -43,8 +43,11 @@ fun DiscoverScreen(
                 // 20261019 布局重构规范 §1.1①：页边距 16 → 20（JmSpace.pageLg，对齐参考）。
                 // v2.0.8：bottom 12 → 0 —— MainScaffold 已经按 tabBarTotal 做了底部避让，
                 // 这里再留 12dp 会在导航栏上方露出一条页面灰底（用户反馈「导航栏上面一小块灰色」）。
+                // v2.0.9：pageLg(20dp) → pageEdge(12dp)。原来左右各一条 20dp 空白带太显眼，
+                // 内容整体向两侧各扩 8dp（搜索栏 / 分类行 / 网格一起扩，保持左缘互相对齐）。
+                // 底部导航胶囊不在此处，维持原样。
                 padding = PaddingValues(
-                    start = JmSpace.pageLg, end = JmSpace.pageLg, top = 0.dp, bottom = 0.dp
+                    start = JmSpace.pageEdge, end = JmSpace.pageEdge, top = 0.dp, bottom = 0.dp
                 ),
                 nav = nav,
                 vm = searchVm,

@@ -131,23 +131,15 @@ class DetailViewModel(private val repo: JmRepository) : ViewModel() {
             _downloadError.value = null
             _downloadProgress.value = null
             // 进度浮层：与队列中的下载并行，每 500ms 读一次进度文件
-            var prevBytes = -1L
-            var prevTime = 0L
+            // v2.1.7：速度不再用「两次轮询的字节差」估算（轮询一抖就跳、还和下载器算的对不上），
+            // 直接问 SpeedMeter 要瞬时值 —— 进度文件只负责 done/total。
             val poll = launch {
                 while (true) {
                     val prog = runCatching { repo.getDownloadProgress(albumId) }.getOrNull()
                     if (prog != null) {
-                        var speed = 0f
-                        if (prog.status == "DOWNLOADING") {
-                            val now = System.currentTimeMillis()
-                            if (prevBytes >= 0) {
-                                val dt = (now - prevTime) / 1000f
-                                if (dt > 0f) speed =
-                                    ((prog.bytes - prevBytes) / dt).toFloat().coerceAtLeast(0f)
-                            }
-                            prevBytes = prog.bytes
-                            prevTime = now
-                        }
+                        val speed = if (prog.status == "DOWNLOADING")
+                            com.example.jmreader.data.repository.DownloadSpeed
+                                .forBook(albumId).currentBps() else 0f
                         _downloadProgress.value = prog.copy(speed = speed)
                     }
                     delay(500)

@@ -41,6 +41,9 @@ internal object JmApiClient {
      * 保留多个便于随时切换/容灾。
      */
     private val COVER_HOSTS = listOf(
+        // v2.2.2：真机实测 jmapiproxy2.cc 建连比 jmapiproxy1.cc 快近一倍
+        // （659ms vs 1301ms，2026-10-23 手机 TCP:443），封面优先走它。
+        "https://cdn-msp.jmapiproxy2.cc",
         "https://cdn-msp.jmapiproxy1.cc",
         "https://cdn-msp3.jmapiproxy1.cc",
         "https://cdn-msp2.jmapiproxy1.cc",

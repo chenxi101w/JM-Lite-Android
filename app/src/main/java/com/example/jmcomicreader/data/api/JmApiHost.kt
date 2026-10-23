@@ -1,8 +1,13 @@
 package com.example.jmreader.data.api
 
+import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -36,6 +41,33 @@ internal object JmApiHost {
         "Mozilla/5.0 (Linux; Android 15; V2417A) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Version/4.0 Chrome/128.0.0.0 Mobile Safari/537.36"
 
+    /**
+     * v2.2.0 P0：**静态兜底池**。
+     * 原来配置源全挂时只会「沿用旧值」，而冷启动时旧值是空列表 → 一条线路都没有，
+     * 首次搜索直接失败。这里合并官方硬编码（PythonApi.smali）与我们动态配置里见过的全部域名。
+     * 顺序按 2026-10-23 实测（手机 TCP:443 建连 + 可用性）排，最快的在前。
+     */
+    private val FALLBACK_HOSTS = listOf(
+        "www.cdnutc.me",
+        "www.cdngwc.club",
+        "www.cdngwc.cc",
+        "www.cdnutc.cc",
+        "www.cdnhjk.net",
+        "www.cdngwc.net",
+    )
+
+    /** 体检结果有效期 / 配置缓存有效期 / 单条探测超时 */
+    private const val PROBE_TTL_MS = 30 * 60 * 1000L
+    private const val CACHE_TTL_MS = 6 * 60 * 60 * 1000L
+    // v2.2.1：2.5s 太短 —— 真机实测 5G 下到 Cloudflare 的 TLS 握手就要 0.7~4.3s，
+    // 首版体检把 6 条全判成「超时」（而搜索其实正常）。放到 6s，仍远小于一次下载。
+    private const val PROBE_TIMEOUT_MS = 6_000L
+    private const val COOLDOWN_MS = 10 * 60 * 1000L
+
+    @Volatile private var appCtx: Context? = null
+    @Volatile private var lastProbeAt = 0L
+    private val cooldownUntil = ConcurrentHashMap<String, Long>()
+
     @Volatile
     private var hosts: List<String> = emptyList()
 
@@ -49,6 +81,102 @@ internal object JmApiHost {
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(12, TimeUnit.SECONDS)
             .build()
+    }
+
+    /** 体检专用客户端：2.5s 超时，慢的线路不该拖住启动。 */
+    private val probeClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .readTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+    }
+
+    /** Application.onCreate 里调一次：拿到 Context 用来缓存线路配置。 */
+    fun init(context: Context) {
+        appCtx = context.applicationContext
+        loadCachedHosts()
+    }
+
+    private fun prefs() = appCtx?.getSharedPreferences("jm_api_host", Context.MODE_PRIVATE)
+
+    private fun loadCachedHosts() {
+        val p = prefs() ?: return
+        val ts = p.getLong("ts", 0L)
+        if (System.currentTimeMillis() - ts > CACHE_TTL_MS) return
+        val raw = p.getString("hosts", null) ?: return
+        val list = raw.split(',').filter { it.isNotBlank() }
+        if (list.isNotEmpty()) {
+            hosts = list
+            index = 0
+            Log.i(TAG, "线路来自本地缓存（${((System.currentTimeMillis() - ts) / 60000)} 分钟前）：$list")
+        }
+    }
+
+    private fun saveCachedHosts(list: List<String>) {
+        prefs()?.edit()
+            ?.putString("hosts", list.joinToString(","))
+            ?.putLong("ts", System.currentTimeMillis())
+            ?.apply()
+    }
+
+    /** 探测单条线路：能拿到任意 HTTP 响应（含 403）就算「通」，返回耗时毫秒。 */
+    private fun probe(host: String): Long? {
+        val t0 = SystemClock.elapsedRealtime()
+        return runCatching {
+            val req = Request.Builder().url("https://$host/").header("User-Agent", UA).build()
+            probeClient.newCall(req).execute().use { resp ->
+                if (resp.code in 200..499) SystemClock.elapsedRealtime() - t0 else null
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * v2.2.0 P0：冷启动体检 —— 并发探测「动态配置 ∪ 静态兜底」，按可用性 + 耗时排序。
+     * 结果 30 分钟内复用；探测失败的线路进 10 分钟冷却，避免反复撞同一堵墙。
+     */
+    suspend fun warmUp(): List<String> {
+        if (hosts.isEmpty()) runCatching { refresh() }
+        val now = System.currentTimeMillis()
+        if (now - lastProbeAt < PROBE_TTL_MS && hosts.isNotEmpty()) return hosts
+
+        val pool = (hosts + FALLBACK_HOSTS).distinct()
+        val results = coroutineScope {
+            pool.map { h -> async(Dispatchers.IO) { h to probe(h) } }.awaitAll()
+        }
+        val okCount = results.count { it.second != null }
+        // v2.2.1：一条都探不通时，**不要**把所有线路打进冷却 —— 多半是当前网络/探针问题，
+        // 而不是 6 条线路同时坏了。此时保留原顺序，正常请求照旧能跑（真机验证过：
+        // 体检 0/6 的同时搜索完全正常）。
+        if (okCount == 0) {
+            cooldownUntil.clear()
+            lastProbeAt = now
+            Log.w(TAG, "体检全体失败（$PROBE_TIMEOUT_MS ms 内无响应），保持原顺序、不冷却任何线路")
+            return hosts
+        }
+        val ranked = results
+            .sortedWith(compareBy({ it.second == null }, { it.second ?: Long.MAX_VALUE }))
+            .map { it.first }
+        results.forEach { (h, ms) ->
+            if (ms == null) cooldownUntil[h] = System.currentTimeMillis() + COOLDOWN_MS
+            else cooldownUntil.remove(h)
+        }
+        if (ranked.isNotEmpty()) {
+            hosts = ranked
+            index = 0
+            lastProbeAt = now
+            saveCachedHosts(ranked)
+            val ok = results.count { it.second != null }
+            Log.i(
+                TAG,
+                "体检完成（$ok/${results.size} 可用）→ " +
+                    ranked.joinToString { h ->
+                        val ms = results.first { it.first == h }.second
+                        "$h=${ms?.let { "${it}ms" } ?: "超时"}"
+                    }
+            )
+        }
+        return hosts
     }
 
     /**
@@ -114,20 +242,29 @@ internal object JmApiHost {
     private fun pickUsable(): String? {
         val list = hosts
         if (list.isEmpty()) return null
+        val now = System.currentTimeMillis()
         for (i in list.indices) {
             val h = list[(index + i) % list.size]
-            if (h !in badHosts) {
+            if (h !in badHosts && (cooldownUntil[h] ?: 0L) <= now) {
                 if (i > 0) index = (index + i) % list.size
                 return h
             }
         }
-        return null
+        // 全在冷却里：宁可试一条，也别直接失败（冷却只是「别优先用」，不是「禁用」）
+        return list.getOrNull(index)
     }
 
     /** 拉取并解密线路配置；成功则替换缓存并复位到第 0 条。 */
     suspend fun refresh(): List<String> = lock.withLock {
-        for (src in HOST_SOURCES) {
-            val text = runCatching { fetchText(src) }.getOrNull()?.trim()
+        // v2.0.9：配置源改为**并行**拉取。原来串行 try 两个源，第一个源挂掉时要先等满
+        // readTimeout(12s) 才轮到第二个 —— 冷启动/切网后首个搜索就是这么被拖慢的。
+        // 并行后最坏只花一个超时时间；仍按 HOST_SOURCES 顺序取第一个成功解密的源（行为不变）。
+        val texts = coroutineScope {
+            HOST_SOURCES.map { src ->
+                async(Dispatchers.IO) { runCatching { fetchText(src) }.getOrNull()?.trim() }
+            }.awaitAll()
+        }
+        for (text in texts) {
             if (text.isNullOrEmpty()) continue
 
             val plain = JmApiCrypto.decryptHostConfig(text) ?: continue
@@ -140,11 +277,19 @@ internal object JmApiHost {
             if (!list.isNullOrEmpty()) {
                 hosts = list
                 index = 0
+                saveCachedHosts(list)
                 Log.i(TAG, "线路已就绪：$list")
                 return@withLock list
             }
         }
-        Log.w(TAG, "线路配置拉取失败，沿用旧值：$hosts")
+        // v2.2.0：拉不到就用静态兜底池，绝不空手而归
+        if (hosts.isEmpty()) {
+            hosts = FALLBACK_HOSTS
+            index = 0
+            Log.w(TAG, "线路配置拉取失败，启用静态兜底池：$FALLBACK_HOSTS")
+        } else {
+            Log.w(TAG, "线路配置拉取失败，沿用旧值：$hosts")
+        }
         hosts
     }
 

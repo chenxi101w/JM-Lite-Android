@@ -27,6 +27,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.jmreader.ui.detail.DetailScreen
 import com.example.jmreader.ui.detail.DetailViewModel
+import com.example.jmreader.ui.category.CategoryScreen
 import com.example.jmreader.ui.discover.DiscoverScreen
 import com.example.jmreader.ui.downloads.DownloadsScreen
 import com.example.jmreader.ui.library.LibraryScreen
@@ -44,6 +45,8 @@ object Routes {
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val DOWNLOADS = "downloads"
+    // v2.0.9：分类浏览页（categories/filter 接口早已实现，之前一直没接 UI）
+    const val CATEGORY = "category"
     const val SEARCH_ARGS = "search?q={q}&mode={mode}"
     const val DETAIL = "detail/{albumId}?local={local}"
     const val READER = "reader/{bookId}/{photoId}/{chapterId}"
@@ -196,6 +199,10 @@ fun AppNavHost(factory: JmViewModelFactory, startRoute: String = Routes.SEARCH) 
         }
         composable(Routes.DOWNLOADS) {
             DownloadsScreen(nav = nav, factory = factory)
+        }
+        // v2.0.9：分类浏览页（从搜索页分类行左侧的「分类」chip 进入）
+        composable(Routes.CATEGORY) {
+            CategoryScreen(nav = nav)
         }
         composable(
             Routes.DETAIL,

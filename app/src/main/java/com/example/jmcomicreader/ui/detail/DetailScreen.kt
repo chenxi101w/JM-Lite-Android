@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.ui.detail
+package com.example.jmreader.ui.detail
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -207,7 +207,7 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
                     modifier = Modifier
                         .fillMaxSize()
                         // 20261019 布局重构规范 §1.4⑧：页边距 16 → 20（JmSpace.pageLg，全站统一）
-                        .padding(JmSpace.pageLg),
+                        .padding(horizontal = JmSpace.pageEdge, vertical = JmSpace.pageLg),
                     // §1.4⑥：章节行间距由 spacedBy(8) 承载（替代原章节行内 top=8dp hack）
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -547,7 +547,7 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
 private fun DetailSkeleton(modifier: Modifier = Modifier) {
     val baseColor = MaterialTheme.colorScheme.surfaceVariant
     LazyColumn(
-        modifier = modifier.padding(JmSpace.pageLg),   // 20261019 规范：骨架屏页边距与内容页统一 20dp
+        modifier = modifier.padding(horizontal = JmSpace.pageEdge, vertical = JmSpace.pageLg),   // 20261019 规范：骨架屏页边距与内容页统一 20dp
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {

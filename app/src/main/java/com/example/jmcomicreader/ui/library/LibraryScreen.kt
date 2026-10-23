@@ -95,7 +95,7 @@ fun LibraryScreen(nav: NavController, factory: JmViewModelFactory, vm: LibraryVi
                     selectedCount = selectedIds.size,
                     onAll = { vm.selectByRead(null) },
                     onExit = { vm.clearSelection() },
-                    modifier = Modifier.padding(horizontal = JmSpace.pageLg)
+                    modifier = Modifier.padding(horizontal = JmSpace.pageEdge)
                 )
                 if (selectedIds.isNotEmpty()) {
                     Spacer(Modifier.height(JmSpace.sm))
@@ -107,7 +107,7 @@ fun LibraryScreen(nav: NavController, factory: JmViewModelFactory, vm: LibraryVi
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = JmSpace.pageLg)
+                            .padding(horizontal = JmSpace.pageEdge)
                     ) {
                         Text("删除所选（${selectedIds.size} 本）")
                     }
@@ -117,7 +117,7 @@ fun LibraryScreen(nav: NavController, factory: JmViewModelFactory, vm: LibraryVi
             if (books.isEmpty()) {
                 // 视觉规范 L3：空态换 EmptyState 组件 + 「去首页」入口
                 // 空态时标题头保持可见（对齐参考：头部永远在）
-                LibraryHeader(bookCount = 0, modifier = Modifier.padding(horizontal = JmSpace.pageLg))
+                LibraryHeader(bookCount = 0, modifier = Modifier.padding(horizontal = JmSpace.pageEdge))
                 EmptyState(
                     icon = Icons.Filled.MenuBook,
                     title = "书架还是空的",
@@ -160,8 +160,8 @@ fun LibraryScreen(nav: NavController, factory: JmViewModelFactory, vm: LibraryVi
                         // 20261019 规范 §1.3②：「书架」标题头作为网格第一项，随内容滚走
                         header = { LibraryHeader(bookCount = books.size, modifier = Modifier) },
                         contentPadding = PaddingValues(
-                            start = JmSpace.pageLg,
-                            end = JmSpace.pageLg,
+                            start = JmSpace.pageEdge,
+                            end = JmSpace.pageEdge,
                             // v2.0.8：底栏玻璃要透出内容，网格底部留出栏高。
                             bottom = LocalBottomBarInset.current
                         ),

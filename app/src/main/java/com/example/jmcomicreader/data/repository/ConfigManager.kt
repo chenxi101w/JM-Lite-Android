@@ -22,6 +22,8 @@ class ConfigManager(
         // 我们按「每本一份」的结构取 16，× 2 本 = 32，与官方同量级。
         "max_concurrent_downloads" to "24",
         "book_download_concurrency" to "2",
+        // v2.1.0：智能下载调速（1 = 开，0 = 关 = 退回纯手动并发）
+        "download_smart_concurrency" to "1",
         "search_result_limit" to "80",
         "search_priority" to "input",
         "hide_page_chapter" to "false",

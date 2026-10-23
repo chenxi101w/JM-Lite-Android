@@ -66,11 +66,10 @@ class DownloadManager(
     /**
      * 原生下载器（v1.2.8）：整本下载的纯 Kotlin 实现，用于「去掉 Python」。
      *
-     * 默认**开启**，但失败时自动回退 Python（[useNativeDownloader] 的兜底）——
-     * 原生版尚未在真机全链路验证过，有 Python 兜底才敢默认启用。
-     * 验证稳定后可以把回退分支删掉，彻底摘掉 Chaquopy。
+     * v1.4.0 起 Chaquopy 已整体移除，**没有 Python 兜底**：原生下载器是唯一路径，
+     * 失败就如实标记失败、由用户在下载管理里重试。
+     * （原 useNativeDownloader 开关与「失败回退 Python」分支已删，避免后人误判链路。）
      */
-    private var useNativeDownloader = true
 
     private val nativeDownloader by lazy {
         NativeAlbumDownloader(
@@ -199,6 +198,11 @@ class DownloadManager(
         }
         bookConcurrency = b
         imgConcurrency = i
+        // v2.1.0：智能模式开关（默认开；写 0 关闭 = 退回纯手动并发）
+        AdaptiveDownloadTuner.enabled =
+            (configProvider("download_smart_concurrency")?.toIntOrNull() ?: 1) != 0
+        // 把设置页的上限同步给调速器（它只会在这个天花板下自己找最优值）
+        AdaptiveDownloadTuner.updateCeilings(i, SMART_MAX_BOOK_CONCURRENCY)
         // v1.8.9：把并发上限推给下载器的**全局共享闸门**，立即生效（不必等下一本）。
         // 同时打一条诊断日志，便于真机确认「全局上限」与「当前在飞数」。
         runCatching {
@@ -215,6 +219,24 @@ class DownloadManager(
     /** v1.7.9：启动时按配置初始化一次并发设置。 */
     init {
         scope.launch { runCatching { refreshConcurrency() } }
+        // v2.1.0：智能下载调速 —— 每 2 秒采一次吞吐，按 AIMD 调图片并发与同时下载本数
+        scope.launch {
+            while (true) {
+                delay(2_000)
+                if (!AdaptiveDownloadTuner.enabled) continue
+                if (active.isEmpty() && pending.isEmpty()) continue
+                runCatching {
+                    val (imgs, _) = AdaptiveDownloadTuner.onSample(
+                        inFlight = nativeDownloader.inFlightImages,
+                        queueDepth = pending.size,
+                    )
+                    if (imgs != nativeDownloader.imageConcurrencyLimit) {
+                        nativeDownloader.updateImageConcurrency(imgs)
+                    }
+                    dispatch()
+                }.onFailure { Log.w(TAG, "智能调速采样失败：${it.message}") }
+            }
+        }
     }
 
     /**
@@ -224,6 +246,8 @@ class DownloadManager(
      */
     fun enqueueAlbums(ids: List<Int>) {
         if (ids.isEmpty()) return
+        // v2.1.0：一批批量下载开始时复位调速器（从保守值重新往上探）
+        if (active.isEmpty() && pending.isEmpty()) AdaptiveDownloadTuner.reset()
         ids.forEach { enqueue(it) }
     }
 
@@ -252,6 +276,8 @@ class DownloadManager(
      *              false = 一般入队：已在下载/已排队则忽略（去重）。
      */
     private fun enqueue(albumId: Int, force: Boolean = false) {
+        // v2.1.2：一轮下载从「队列为空」开始时复位调速器（触发压测 / 回到保守起始值）
+        if (active.isEmpty() && pending.isEmpty()) AdaptiveDownloadTuner.reset()
         // v1.16.1：队列变更整体纳入 dispatchLock —— 与 runDownload.finally 的
         // 「摘 entry + dispatch」互斥。否则强制重下的 `active.remove → pending.add`
         // 会和旧任务的迟到 finally 交错，dispatch 的 `active.containsKey → continue`
@@ -304,7 +330,11 @@ class DownloadManager(
      */
     private fun dispatch() {
         synchronized(dispatchLock) {
-            while (active.size < bookConcurrency) {
+            // v2.1.0：智能模式用调速器给的本数（≤ 用户设的天花板），关掉时就是原值
+            val cap = if (AdaptiveDownloadTuner.enabled)
+                AdaptiveDownloadTuner.currentBooks.coerceIn(1, SMART_MAX_BOOK_CONCURRENCY)
+            else bookConcurrency
+            while (active.size < cap) {
                 val id = pending.poll() ?: break
                 if (active.containsKey(id)) {
                     // v1.16.1：入队/摘除都已在同一把锁内，此状态理论不可达。
@@ -714,5 +744,7 @@ class DownloadManager(
          * 3 × 6 = 18 个请求，源站还能接受；再高（12 图 × 3 本 = 36）容易被风控。
          */
         const val MAX_BOOK_CONCURRENCY = 3
+    /** v2.1.0：智能模式允许同时下载的本数上限（用户设置的 1~3 是基线，队列充足时可被智能模式放大到 6）。 */
+    const val SMART_MAX_BOOK_CONCURRENCY = 6
     }
 }

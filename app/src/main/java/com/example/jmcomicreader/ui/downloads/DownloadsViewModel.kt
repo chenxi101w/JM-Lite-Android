@@ -174,22 +174,10 @@ class DownloadsViewModel(private val repo: JmRepository) : ViewModel() {
                             }
                         }
                     }
-                    // 仍在下载中：**最近一次采样间隔内的真实平均速度**（见上方字段注释）
-                    var speed = 0f
-                    if (prog.status == "DOWNLOADING") {
-                        val prev = _speedPrev[dl.bookId]
-                        if (prev != null) {
-                            val dt = (now - prev.first) / 1000f
-                            // 跨度太小说明两次采样几乎同时（首帧 / 卡顿），这次不算数
-                            if (dt >= 0.5f) {
-                                // 字节数没增长就是 0 —— 不沿用上一次，不做任何修饰
-                                speed = ((prog.bytes - prev.second) / dt).coerceAtLeast(0f)
-                            }
-                        }
-                        _speedPrev[dl.bookId] = now to prog.bytes
-                    } else {
-                        _speedPrev.remove(dl.bookId)
-                    }
+                    // v2.1.7：速度统一由 SpeedMeter 给（3s 滑动窗口、真实时间），不再按轮询差值估
+                    val speed = if (prog.status == "DOWNLOADING")
+                        com.example.jmreader.data.repository.DownloadSpeed
+                            .forBook(dl.bookId).currentBps() else 0f
                     map[dl.bookId] = prog.copy(speed = speed)
                 }
                 _progresses.value = map

@@ -81,7 +81,13 @@ internal class NativeAlbumDownloader(
     )
 
     /** 进度快照（图片级）。 */
-    data class Progress(val done: Int, val total: Int, val bytes: Long)
+    data class Progress(
+    val done: Int,
+    val total: Int,
+    val bytes: Long,
+    /** v2.1.7：瞬时速度（字节/秒），由 SpeedMeter 统一给出 */
+    val speedBps: Float = 0f,
+)
 
     /** 下载结果。 */
     sealed interface Outcome {
@@ -117,23 +123,13 @@ internal class NativeAlbumDownloader(
         // 一整本 800 张的书写 800 行、每秒一次 appendText，对轻量版是纯负担。
         // 现在**只在事件点写**：开始 / 章节清单 / 完成摘要（含均速+峰值）/ 失败原因 / 停滞 / 重下。
         // 采样协程保留但不再落盘，只为完成摘要里的**峰值速度**服务（无 IO，开销可忽略）。
-        val peakSpeed = java.util.concurrent.atomic.AtomicReference(0.0)
         val totalForLog = AtomicInteger(0)
         val t0ForLog = System.currentTimeMillis()
+        // v2.1.7：峰值统计交给 SpeedMeter（它自带峰值），这里只留一个 1s 心跳把窗口滚动起来
         val speedSampler = launch(Dispatchers.IO) {
-            var lastT = System.currentTimeMillis()
-            var lastB = 0L
             while (isActive) {
                 delay(1_000)
-                val t = System.currentTimeMillis()
-                val b = bytes.get()
-                val dtMs = (t - lastT).coerceAtLeast(1L)
-                val mbPerSec = (b - lastB).coerceAtLeast(0L) / 1048576.0 / (dtMs / 1000.0)
-                // 峰值统计
-                peakSpeed.updateAndGet { if (mbPerSec > it) mbPerSec else it }
-                // v1.18.0：不再每秒落盘，只更新内存峰值（完成摘要用）
-                lastT = t
-                lastB = b
+                com.example.jmreader.data.repository.DownloadSpeed.forBook(albumId).currentBps()
             }
         }
         try {
@@ -160,6 +156,8 @@ internal class NativeAlbumDownloader(
             // 现在：① 并发拉取；② 结果缓存 10 分钟，watchdog 续下不再重复付预热成本。
             val plans = fetchChapterPlans(albumId, chapters)
             var totalImages = plans.sumOf { it.detail.pageArr.size }
+            com.example.jmreader.data.repository.AdaptiveDownloadTuner
+                .onBookPlan(albumId, totalImages)
             // 交给每秒速度采样协程显示分母
             totalForLog.set(totalImages)
             if (plans.isEmpty()) {
@@ -328,6 +326,7 @@ val t0 = System.currentTimeMillis()
                             if (got > 0L) {
                                 done.incrementAndGet()
                                 bytes.addAndGet(got)
+                                com.example.jmreader.data.repository.DownloadSpeed.add(albumId, got)
                                 // v1.8.1：每秒落一次盘，界面数字才连续（CAS 保证同一秒只有一个协程写）
                                 val nowMs = System.currentTimeMillis()
                                 val prevMs = lastProgWrite.get()
@@ -341,7 +340,15 @@ val t0 = System.currentTimeMillis()
                                 }
                                 // v1.7.5：**每张图完成就推一次进度** ——
                                 // 原来只在章末推一次，长章节（40+ 张）界面会长时间不动。
-                                onProgress(Progress(done.get(), totalImages, bytes.get()))
+                                com.example.jmreader.data.repository.AdaptiveDownloadTuner
+                                    .onBookProgress(albumId, done.get())
+                                onProgress(
+                                    Progress(
+                                        done.get(), totalImages, bytes.get(),
+                                        com.example.jmreader.data.repository.DownloadSpeed
+                                            .forBook(albumId).smoothedBps()
+                                    )
+                                )
                             }
                             // ── v1.8.6：心跳独立于「有没有图完成」──────────────
                             // v1.8.5 把心跳放在 `got > 0` 里，结果最需要它的场景
@@ -385,7 +392,8 @@ val t0 = System.currentTimeMillis()
                 runCatching {
                     val totalSec = ((System.currentTimeMillis() - dlT0) / 1000).coerceAtLeast(1)
                     val avg = bytes.get() / 1048576.0 / totalSec
-                    val peak = peakSpeed.get()
+                    val peak = com.example.jmreader.data.repository.DownloadSpeed
+                        .forBook(albumId).peakBps() / 1048576.0
                     DownloadEventLog.event(
                         saveDir, albumId,
                         "✅ 完成：${done.get()}/$totalImages 张，${"%.0f".format(bytes.get() / 1048576.0)}MB，" +
@@ -442,6 +450,7 @@ val t0 = System.currentTimeMillis()
             //   withContext 返回前会等所有子协程结束，死循环的它不 cancel 就死锁
             //   （真机 2026-10-08 抓到：下载完成 2 分钟后还在每秒打 0.000）。
             speedSampler.cancel()
+            com.example.jmreader.data.repository.AdaptiveDownloadTuner.onBookFinished(albumId)
         }
     }
 
@@ -916,7 +925,7 @@ val t0 = System.currentTimeMillis()
         const val DEFAULT_IMAGE_CONCURRENCY = 24
 
         /** 图片级并发**上限**（设置页最大只能选到它）。对齐官方 30。 */
-        const val MAX_IMAGE_CONCURRENCY = 32
+        const val MAX_IMAGE_CONCURRENCY = 128
 
         /**
          * v1.8.7 之前的默认值（v1.7.9 起的 6）。

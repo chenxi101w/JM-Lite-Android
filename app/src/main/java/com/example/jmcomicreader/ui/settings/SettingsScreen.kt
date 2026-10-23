@@ -113,7 +113,7 @@ fun SettingsScreen(nav: NavController, factory: JmViewModelFactory) {
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 // 20261019 规范 §1.6①：页面边距 16 → 20（与头部 h20 一致）
-                .padding(horizontal = JmSpace.pageLg)
+                .padding(horizontal = JmSpace.pageEdge)
                 // v2.0.8：底栏玻璃透出内容，滚动内容底部留出栏高。
                 .padding(bottom = LocalBottomBarInset.current),
             horizontalAlignment = Alignment.Start
