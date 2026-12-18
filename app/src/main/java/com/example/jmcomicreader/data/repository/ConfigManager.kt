@@ -22,6 +22,8 @@ class ConfigManager(
         // 我们按「每本一份」的结构取 16，× 2 本 = 32，与官方同量级。
         "max_concurrent_downloads" to "24",
         "book_download_concurrency" to "2",
+        // JM-12：智能识别 = JM 号/专辑链接直接入队，抖音文案等裸数字先确认
+        "clipboard_download_mode" to "smart",
         // v2.1.0：智能下载调速（1 = 开，0 = 关 = 退回纯手动并发）
         "download_smart_concurrency" to "1",
         "search_result_limit" to "80",
@@ -51,8 +53,10 @@ class ConfigManager(
         // ── v7 读完设置 ──
         "reader_auto_finish_scroll" to "0",    // 滚到最后一张图自动标记整本看完（默认关）
         "reader_auto_finish_percent" to "90",  // 阅读进度达该百分比自动算看完（1~100）
-        // v1.17.0 轻量化：整本「看完自动删除」机制随回收站下线；喜欢/讨厌标签体系、无关标签、
-        // 智能关联（同义词展开 + 喜欢加权排序）、订阅新作自动下载的默认配置键一并移除。
+        // v1.17.0 轻量化：整本「看完自动删除」**旧机制**（延迟+重入取消那套）随回收站下线；
+        // 喜欢/讨厌标签体系、无关标签、智能关联、订阅新作自动下载的默认配置键一并移除。
+        // 注意：reader_auto_delete_finished 是 v2.5.6 独立重实现的「看完自动删除」开关，
+        // 由 ReaderViewModel 全量读配置生效、设置页可切换，与上面下线的旧机制不是同一套，仍在用。
         // 数据库里已写入的旧键是惰性残留（无读取方），不主动清——留着不影响运行。
         // ── v1.10.0 云同步（JmSyncManager）：看过的漫画 JM 号备份到用户自有服务器 ──
         // ⚠️ v1.17.1：服务器地址与密钥**不再硬编码**（原先是明文写在源码里的真实地址与密钥，

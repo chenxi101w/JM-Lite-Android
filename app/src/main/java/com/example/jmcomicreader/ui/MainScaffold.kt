@@ -140,9 +140,8 @@ fun MainScaffold(
     fab: @Composable () -> Unit = {},
     content: @Composable (padding: androidx.compose.foundation.layout.PaddingValues) -> Unit
 ) {
-    // v2.0.4：所有带底栏的一级页都允许收放（首页 / 书架 / 设置），不再只在首页和书架生效。
-    val barCollapsible = currentRoute == Routes.LIBRARY || currentRoute == Routes.SEARCH ||
-        currentRoute == Routes.SETTINGS
+    // v2.5.7：设置页不参与底栏收放 —— 下滑收起后底部留白跟着收掉、可滚余量消失，底栏永远拉不回来。
+    val barCollapsible = currentRoute == Routes.LIBRARY || currentRoute == Routes.SEARCH
     // 动效规范：收放时长同样走 motionDuration —— 系统「关闭动画」时归零。
     // ⚠️ 组合期取好 context：animateTo 的回调不在 Composable 作用域内执行。
     val barCtx = androidx.compose.ui.platform.LocalContext.current
@@ -154,11 +153,8 @@ fun MainScaffold(
     val collapse = remember { Animatable(0f) }
     val collapseDir = remember { mutableIntStateOf(0) }
     val outerScope = rememberCoroutineScope()
-    // v2.0.8：底栏完全收起后释放内容底部留白，避免列表末尾出现一大块空白。
-    // 只翻转一次；且只改 contentPadding（不动 viewport），不会让封面位移。
-    val navFullyHidden by remember {
-        androidx.compose.runtime.derivedStateOf { collapse.value > 0.99f }
-    }
+    // v2.5.7：删掉 navFullyHidden。原来「底栏收起就把内容底部留白收掉」是自锁：
+    // 留白没了，内容刚好铺满的页面再也滚不动 → 下拉不产生 consumed → 底栏永远拉不回来。
     // 「刚进去时是拉起的」：切页（含 Tab 切换）一律复位成完全可见
     LaunchedEffect(currentRoute) {
         collapse.snapTo(0f)
@@ -233,6 +229,9 @@ fun MainScaffold(
                 override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                     if (!barCollapsible) return Offset.Zero
                     acc += consumed.y
+                    // v2.5.7：滚到顶/底后继续下拉（overscroll，child 消费不掉的部分）也算「拉出」，
+                    // 防止内容刚好铺满时底栏收起后彻底拉不回来。
+                    if (available.y > 0f) acc += available.y
                     val target = when {
                         acc > 20f -> 0f   // 下拉 → 拉出
                         acc < -8f -> 1f   // 上推 → 收起
@@ -287,7 +286,7 @@ fun MainScaffold(
             // v2.0.8：同时把底栏占位高度下发；内容铺满整屏、从玻璃栏后面滚过。
             CompositionLocalProvider(
                 LocalBarCollapseProgress provides collapse.asState(),
-                LocalBottomBarInset provides if (barCollapsible && !navFullyHidden) tabBarTotal else 0.dp
+                LocalBottomBarInset provides if (barCollapsible) tabBarTotal else 0.dp
             ) {
                 Column(Modifier.fillMaxSize()) {
                     content(merged)
@@ -436,20 +435,13 @@ private fun navSkin(style: String, cs: ColorScheme, dark: Boolean): NavSkin {
             idleTint = cs.onSurfaceVariant.copy(alpha = 0.62f)
         )
 
-        else -> NavSkin( // aurora 极光彩玻
-            accents = aurora,
-            glassTop = cs.surface.copy(alpha = if (dark) 0.90f else 0.95f),
-            glassBottom = cs.surface.copy(alpha = if (dark) 0.58f else 0.60f),
-            tint = Brush.horizontalGradient(
-                listOf(
-                    aurora[0].copy(alpha = 0.14f),
-                    aurora[1].copy(alpha = 0.10f),
-                    aurora[2].copy(alpha = 0.14f)
-                )
-            ),
-            border = if (dark) Color.White.copy(alpha = 0.22f)
-            else Color.White.copy(alpha = 0.80f),
-            idleTint = cs.onSurfaceVariant.copy(alpha = 0.64f)
+        else -> NavSkin( // 纸墨：单色强调、中性表面，不再使用三端彩色浸染
+            accents = listOf(cs.primary, cs.primary, cs.primary),
+            glassTop = cs.surface.copy(alpha = 0.98f),
+            glassBottom = cs.surface.copy(alpha = 0.96f),
+            tint = null,
+            border = cs.outlineVariant.copy(alpha = 0.72f),
+            idleTint = cs.onSurfaceVariant.copy(alpha = 0.78f)
         )
     }
 }
@@ -506,43 +498,15 @@ fun CompactTabBar(
                 .fillMaxWidth()
                 .height(48.dp)
                 .shadow(
-                    elevation = 12.dp,
+                    elevation = 6.dp,
                     shape = capsuleShape,
                     clip = false,
-                    ambientColor = skin.accents[0].copy(alpha = 0.16f),
-                    spotColor = skin.accents[0].copy(alpha = 0.16f)
+                    ambientColor = Color.Black.copy(alpha = 0.10f),
+                    spotColor = Color.Black.copy(alpha = 0.12f)
                 )
                 .clip(capsuleShape)
-                .drawBehind {
-                    // 1) 玻璃底色（上亮下暗 = 一片玻璃的厚度）
-                    drawRect(Brush.verticalGradient(listOf(skin.glassTop, skin.glassBottom)))
-                    // 2) 彩色浸染：左紫 / 中青 / 右橙
-                    skin.tint?.let { drawRect(it) }
-                    // 3) 斜向高光，从左上扫到右下
-                    drawRect(
-                        Brush.linearGradient(
-                            listOf(
-                                Color.White.copy(alpha = if (dark) 0.10f else 0.38f),
-                                Color.Transparent
-                            ),
-                            start = Offset.Zero,
-                            end = Offset(size.width * 0.75f, size.height)
-                        )
-                    )
-                    // 4) 顶部镜面线
-                    drawLine(
-                        color = Color.White.copy(alpha = if (dark) 0.22f else 0.85f),
-                        start = Offset(12.dp.toPx(), 0.5.dp.toPx()),
-                        end = Offset(size.width - 12.dp.toPx(), 0.5.dp.toPx()),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                    // 5) 1dp 玻璃描边
-                    drawRoundRect(
-                        color = skin.border,
-                        cornerRadius = CornerRadius(24.dp.toPx()),
-                        style = Stroke(width = 1.dp.toPx())
-                    )
-                }
+                .background(skin.glassTop)
+                .border(1.dp, skin.border, capsuleShape)
         ) {
             val tabW = maxWidth / routes.size
             val tabWPx = with(LocalDensity.current) { tabW.toPx() }
@@ -585,52 +549,14 @@ fun CompactTabBar(
                     .fillMaxHeight()
                     .padding(horizontal = 3.dp, vertical = 4.dp)
                     .shadow(
-                        elevation = if (dragging) 10.dp else 6.dp,
+                        elevation = 2.dp,
                         shape = knobShape,
                         clip = false,
-                        ambientColor = knobAccent.copy(alpha = 0.45f),
-                        spotColor = knobAccent.copy(alpha = 0.55f)
+                        ambientColor = Color.Black.copy(alpha = 0.08f),
+                        spotColor = Color.Black.copy(alpha = 0.08f)
                     )
                     .clip(knobShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                knobAccent.copy(alpha = if (dark) 0.38f else 0.30f),
-                                knobAccent.copy(alpha = 0.10f)
-                            )
-                        )
-                    )
-                    .drawBehind {
-                        // 内部斜向反光
-                        drawRect(
-                            Brush.linearGradient(
-                                listOf(
-                                    Color.White.copy(alpha = if (dark) 0.18f else 0.48f),
-                                    Color.Transparent
-                                ),
-                                start = Offset.Zero,
-                                end = Offset(size.width * 0.9f, size.height)
-                            )
-                        )
-                        // 上镜面线 + 下同色反光
-                        drawLine(
-                            Color.White.copy(alpha = 0.60f),
-                            Offset(8.dp.toPx(), 1.dp.toPx()),
-                            Offset(size.width - 8.dp.toPx(), 1.dp.toPx()),
-                            1.dp.toPx()
-                        )
-                        drawLine(
-                            knobAccent.copy(alpha = 0.35f),
-                            Offset(10.dp.toPx(), size.height - 1.dp.toPx()),
-                            Offset(size.width - 10.dp.toPx(), size.height - 1.dp.toPx()),
-                            1.dp.toPx()
-                        )
-                        drawRoundRect(
-                            color = knobAccent.copy(alpha = 0.46f),
-                            cornerRadius = CornerRadius(20.dp.toPx()),
-                            style = Stroke(width = 1.dp.toPx())
-                        )
-                    }
+                    .background(knobAccent.copy(alpha = if (dark) 0.20f else 0.11f))
             )
 
             Row(
@@ -723,30 +649,12 @@ fun CompactTabBar(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            // 选中图标背后一圈同色光晕
-                            Box(contentAlignment = Alignment.Center) {
-                                if (selected) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(26.dp)
-                                            .background(
-                                                Brush.radialGradient(
-                                                    listOf(
-                                                        accent.copy(alpha = 0.30f),
-                                                        Color.Transparent
-                                                    )
-                                                ),
-                                                CircleShape
-                                            )
-                                    )
-                                }
-                                Icon(
-                                    imageVector = if (selected) r.icon else r.iconIdle,
-                                    contentDescription = r.label,
-                                    tint = tint,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
+                            Icon(
+                                imageVector = if (selected) r.icon else r.iconIdle,
+                                contentDescription = r.label,
+                                tint = tint,
+                                modifier = Modifier.size(24.dp),
+                            )
                             Text(
                                 text = r.label,
                                 color = tint,

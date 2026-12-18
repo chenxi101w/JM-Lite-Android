@@ -1,0 +1,419 @@
+{
+  "generatedAt": "2026-12-12T13:19:27.569Z",
+  "file": "E:\\1-项目\\2-游戏娱乐\\JM阅读器\\android-lite\\docs\\原型\\下载页-全面优化-20261212\\index.html",
+  "config": "E:\\1-项目\\2-游戏娱乐\\JM阅读器\\android-lite\\docs\\原型\\下载页-全面优化-20261212\\ui-probe.config.json",
+  "total": 44,
+  "fail": 0,
+  "cases": [
+    {
+      "caseId": "V1@downloads-clear-landscape",
+      "code": "V1",
+      "ok": true,
+      "detail": ".summary-card .stat-cell=4 .filter-row .chip=4 .download-card=6 .download-card .dl-actions=6 .dockbar .dock-btn=3"
+    },
+    {
+      "caseId": "V2@downloads-clear-landscape",
+      "code": "V2",
+      "ok": true,
+      "detail": "零溢出"
+    },
+    {
+      "caseId": "V3@downloads-clear-landscape",
+      "code": "V3",
+      "ok": true,
+      "detail": "gap 0px"
+    },
+    {
+      "caseId": "V5@downloads-clear-landscape",
+      "code": "V5",
+      "ok": true,
+      "detail": "选中 1 个"
+    },
+    {
+      "caseId": "V6@downloads-clear-landscape",
+      "code": "V6",
+      "ok": true,
+      "detail": "全部 >=40"
+    },
+    {
+      "caseId": "V7@downloads-clear-landscape",
+      "code": "V7",
+      "ok": true,
+      "detail": "全部 >=4.5，最差 4.93:1"
+    },
+    {
+      "caseId": "V8@downloads-clear-landscape",
+      "code": "V8",
+      "ok": true,
+      "detail": "零外链"
+    },
+    {
+      "caseId": "V9@downloads-clear-landscape",
+      "code": "V9",
+      "ok": true,
+      "detail": "动效 <=200ms"
+    },
+    {
+      "caseId": "V10@downloads-clear-landscape",
+      "code": "V10",
+      "ok": true,
+      "detail": "零 emoji"
+    },
+    {
+      "caseId": "V11@downloads-clear-landscape",
+      "code": "V11",
+      "ok": true,
+      "detail": "无裁切"
+    },
+    {
+      "caseId": "V1@downloads-night-landscape",
+      "code": "V1",
+      "ok": true,
+      "detail": ".summary-card .stat-cell=4 .filter-row .chip=4 .download-card=6 .download-card .dl-actions=6 .dockbar .dock-btn=3"
+    },
+    {
+      "caseId": "V2@downloads-night-landscape",
+      "code": "V2",
+      "ok": true,
+      "detail": "零溢出"
+    },
+    {
+      "caseId": "V3@downloads-night-landscape",
+      "code": "V3",
+      "ok": true,
+      "detail": "gap 0px"
+    },
+    {
+      "caseId": "V5@downloads-night-landscape",
+      "code": "V5",
+      "ok": true,
+      "detail": "选中 1 个"
+    },
+    {
+      "caseId": "V6@downloads-night-landscape",
+      "code": "V6",
+      "ok": true,
+      "detail": "全部 >=40"
+    },
+    {
+      "caseId": "V7@downloads-night-landscape",
+      "code": "V7",
+      "ok": true,
+      "detail": "全部 >=4.5，最差 4.68:1"
+    },
+    {
+      "caseId": "V8@downloads-night-landscape",
+      "code": "V8",
+      "ok": true,
+      "detail": "零外链"
+    },
+    {
+      "caseId": "V9@downloads-night-landscape",
+      "code": "V9",
+      "ok": true,
+      "detail": "动效 <=200ms"
+    },
+    {
+      "caseId": "V10@downloads-night-landscape",
+      "code": "V10",
+      "ok": true,
+      "detail": "零 emoji"
+    },
+    {
+      "caseId": "V11@downloads-night-landscape",
+      "code": "V11",
+      "ok": true,
+      "detail": "无裁切"
+    },
+    {
+      "caseId": "V1@downloads-clear-portrait",
+      "code": "V1",
+      "ok": true,
+      "detail": ".summary-card .stat-cell=4 .filter-row .chip=4 .download-card=6 .download-card .dl-actions=6 .dockbar .dock-btn=3"
+    },
+    {
+      "caseId": "V2@downloads-clear-portrait",
+      "code": "V2",
+      "ok": true,
+      "detail": "零溢出"
+    },
+    {
+      "caseId": "V3@downloads-clear-portrait",
+      "code": "V3",
+      "ok": true,
+      "detail": "gap 0px"
+    },
+    {
+      "caseId": "V5@downloads-clear-portrait",
+      "code": "V5",
+      "ok": true,
+      "detail": "选中 1 个"
+    },
+    {
+      "caseId": "V6@downloads-clear-portrait",
+      "code": "V6",
+      "ok": true,
+      "detail": "全部 >=40"
+    },
+    {
+      "caseId": "V7@downloads-clear-portrait",
+      "code": "V7",
+      "ok": true,
+      "detail": "全部 >=4.5，最差 4.93:1"
+    },
+    {
+      "caseId": "V8@downloads-clear-portrait",
+      "code": "V8",
+      "ok": true,
+      "detail": "零外链"
+    },
+    {
+      "caseId": "V9@downloads-clear-portrait",
+      "code": "V9",
+      "ok": true,
+      "detail": "动效 <=200ms"
+    },
+    {
+      "caseId": "V10@downloads-clear-portrait",
+      "code": "V10",
+      "ok": true,
+      "detail": "零 emoji"
+    },
+    {
+      "caseId": "V11@downloads-clear-portrait",
+      "code": "V11",
+      "ok": true,
+      "detail": "无裁切"
+    },
+    {
+      "caseId": "V1@downloads-night-portrait",
+      "code": "V1",
+      "ok": true,
+      "detail": ".summary-card .stat-cell=4 .filter-row .chip=4 .download-card=6 .download-card .dl-actions=6 .dockbar .dock-btn=3"
+    },
+    {
+      "caseId": "V2@downloads-night-portrait",
+      "code": "V2",
+      "ok": true,
+      "detail": "零溢出"
+    },
+    {
+      "caseId": "V3@downloads-night-portrait",
+      "code": "V3",
+      "ok": true,
+      "detail": "gap 0px"
+    },
+    {
+      "caseId": "V5@downloads-night-portrait",
+      "code": "V5",
+      "ok": true,
+      "detail": "选中 1 个"
+    },
+    {
+      "caseId": "V6@downloads-night-portrait",
+      "code": "V6",
+      "ok": true,
+      "detail": "全部 >=40"
+    },
+    {
+      "caseId": "V7@downloads-night-portrait",
+      "code": "V7",
+      "ok": true,
+      "detail": "全部 >=4.5，最差 4.68:1"
+    },
+    {
+      "caseId": "V8@downloads-night-portrait",
+      "code": "V8",
+      "ok": true,
+      "detail": "零外链"
+    },
+    {
+      "caseId": "V9@downloads-night-portrait",
+      "code": "V9",
+      "ok": true,
+      "detail": "动效 <=200ms"
+    },
+    {
+      "caseId": "V10@downloads-night-portrait",
+      "code": "V10",
+      "ok": true,
+      "detail": "零 emoji"
+    },
+    {
+      "caseId": "V11@downloads-night-portrait",
+      "code": "V11",
+      "ok": true,
+      "detail": "无裁切"
+    },
+    {
+      "caseId": "V12@themes",
+      "code": "V12",
+      "ok": true,
+      "detail": "实跑主题 clear/night / 配置 clear/night"
+    },
+    {
+      "caseId": "V4@all",
+      "code": "V4",
+      "ok": true,
+      "detail": "控制台 0 错"
+    },
+    {
+      "caseId": "V13@file",
+      "code": "V13",
+      "ok": true,
+      "detail": "tokens 后 0 处 / DOM 段 0 处"
+    },
+    {
+      "caseId": "V14@filter-and-pause",
+      "code": "V14",
+      "ok": true,
+      "detail": "筛选 6->3 张卡，点暂停后徽章=已暂停"
+    }
+  ],
+  "results": [
+    {
+      "page": "downloads",
+      "theme": "clear",
+      "orient": "landscape",
+      "device": {
+        "w": 1120,
+        "h": 787,
+        "found": true
+      },
+      "nodes": {
+        ".summary-card .stat-cell": 4,
+        ".filter-row .chip": 4,
+        ".download-card": 6,
+        ".download-card .dl-actions": 6,
+        ".dockbar .dock-btn": 3
+      },
+      "overflow": [],
+      "occlusion": {
+        "gap": 0,
+        "mainBottom": 711,
+        "dockTop": 711
+      },
+      "navOn": 1,
+      "small": [],
+      "contrast": {
+        "ratio": 4.93,
+        "sel": "span.badge-text",
+        "color": "rgb(91, 98, 112)",
+        "txt": "下载中"
+      },
+      "contrastBad": [],
+      "external": [],
+      "motion": [],
+      "emoji": [],
+      "clip": []
+    },
+    {
+      "page": "downloads",
+      "theme": "night",
+      "orient": "landscape",
+      "device": {
+        "w": 1120,
+        "h": 787,
+        "found": true
+      },
+      "nodes": {
+        ".summary-card .stat-cell": 4,
+        ".filter-row .chip": 4,
+        ".download-card": 6,
+        ".download-card .dl-actions": 6,
+        ".dockbar .dock-btn": 3
+      },
+      "overflow": [],
+      "occlusion": {
+        "gap": 0,
+        "mainBottom": 711,
+        "dockTop": 711
+      },
+      "navOn": 1,
+      "small": [],
+      "contrast": {
+        "ratio": 4.68,
+        "sel": "span.badge-text",
+        "color": "rgb(168, 174, 184)",
+        "txt": "下载中"
+      },
+      "contrastBad": [],
+      "external": [],
+      "motion": [],
+      "emoji": [],
+      "clip": []
+    },
+    {
+      "page": "downloads",
+      "theme": "clear",
+      "orient": "portrait",
+      "device": {
+        "w": 787,
+        "h": 1120,
+        "found": true
+      },
+      "nodes": {
+        ".summary-card .stat-cell": 4,
+        ".filter-row .chip": 4,
+        ".download-card": 6,
+        ".download-card .dl-actions": 6,
+        ".dockbar .dock-btn": 3
+      },
+      "overflow": [],
+      "occlusion": {
+        "gap": 0,
+        "mainBottom": 1044,
+        "dockTop": 1044
+      },
+      "navOn": 1,
+      "small": [],
+      "contrast": {
+        "ratio": 4.93,
+        "sel": "span.badge-text",
+        "color": "rgb(91, 98, 112)",
+        "txt": "下载中"
+      },
+      "contrastBad": [],
+      "external": [],
+      "motion": [],
+      "emoji": [],
+      "clip": []
+    },
+    {
+      "page": "downloads",
+      "theme": "night",
+      "orient": "portrait",
+      "device": {
+        "w": 787,
+        "h": 1120,
+        "found": true
+      },
+      "nodes": {
+        ".summary-card .stat-cell": 4,
+        ".filter-row .chip": 4,
+        ".download-card": 6,
+        ".download-card .dl-actions": 6,
+        ".dockbar .dock-btn": 3
+      },
+      "overflow": [],
+      "occlusion": {
+        "gap": 0,
+        "mainBottom": 1044,
+        "dockTop": 1044
+      },
+      "navOn": 1,
+      "small": [],
+      "contrast": {
+        "ratio": 4.68,
+        "sel": "span.badge-text",
+        "color": "rgb(168, 174, 184)",
+        "txt": "下载中"
+      },
+      "contrastBad": [],
+      "external": [],
+      "motion": [],
+      "emoji": [],
+      "clip": []
+    }
+  ]
+}

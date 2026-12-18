@@ -1,7 +1,10 @@
 @file:OptIn(ExperimentalMaterial3Api::class)
 package com.example.jmreader.ui.settings
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import java.util.Locale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,6 +68,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.jmreader.BuildConfig
 import com.example.jmreader.R
+import com.example.jmreader.update.UpdateChecker
 import com.example.jmreader.ui.JmViewModelFactory
 import com.example.jmreader.ui.Routes
 import com.example.jmreader.util.AppIconManager
@@ -212,8 +216,8 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                             Divider()
                             // v1.28.1：网格密度（默认 2 列，学习知识库的精选流观感）
                             ChipRow("网格密度",
-                                listOf("2" to "2 列", "3" to "3 列", "4" to "4 列"),
-                                cfg["search_columns"] ?: "2") { vm.set("search_columns", it) }
+                                listOf("0" to "默认(3列)", "2" to "2 列", "3" to "3 列", "4" to "4 列"),
+                                cfg["search_columns"] ?: "0") { vm.set("search_columns", it) }
                             Divider()
                             // v1.28.1：卡片风格（干净优先 / 大图流）
                             ChipRow("卡片样式",
@@ -228,6 +232,12 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                             SwitchRow("屏蔽已看完", "搜索结果里隐藏已看完的",
                                 (cfg["hide_finished_in_search"] ?: "hide") != "off") {
                                 vm.set("hide_finished_in_search", if (it) "hide" else "off")
+                            }
+                            Divider()
+                            ChipRow("屏蔽已拉黑",
+                                listOf("off" to "不处理", "hide" to "隐藏", "gray" to "灰显"),
+                                cfg["hide_blocked_in_search"] ?: "hide") {
+                                vm.set("hide_blocked_in_search", it)
                             }
                         }
                     }
@@ -257,6 +267,11 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                                 vm.set("reader_auto_finish_scroll", if (it) "1" else "0")
                             }
                             Divider()
+                            SwitchRow("看完自动删除", "整本看完后自动删除本地下载内容",
+                                (cfg["reader_auto_delete_finished"] ?: "0") == "1") {
+                                vm.set("reader_auto_delete_finished", if (it) "1" else "0")
+                            }
+                            Divider()
                         }
                     }
                 }
@@ -272,6 +287,33 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                             RowItem("下载管理", "查看进度 / 重试 / 清理") {
                                 nav.navigate(Routes.DOWNLOADS)
                             }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            ChipRow("复制 JM 号后切回 App",
+                                listOf(
+                                    "smart" to "智能识别 · 默认",
+                                    "ask" to "全部先确认",
+                                    "auto" to "全部直接下载",
+                                    "off" to "关闭"
+                                ),
+                                (cfg["clipboard_download_mode"] ?: "smart")
+                                    .let { if (it in listOf("smart", "ask", "auto", "off")) it else "smart" }
+                            ) { vm.set("clipboard_download_mode", it) }
+                            Text(
+                                "智能识别：JM 号或专辑链接直接入队；抖音文案里的裸数字先弹窗确认。" +
+                                    "只在 App 回到前台时读取一次，不后台监听、不保存原文；" +
+                                    "相同内容只处理一次，多个编号会请你勾选。已完成的漫画不会重复下载。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                            )
                         }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -356,6 +398,28 @@ fun SettingsGroupScreen(group: String, nav: NavController, factory: JmViewModelF
                     ) {
                         Column(Modifier.fillMaxWidth().padding(14.dp)) {
                             InfoRow("版本号", "${BuildConfig.VERSION_NAME}（build ${BuildConfig.VERSION_CODE}）")
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            // 手动检查更新（2026-10-25）：以前只能等自动检查，用户想主动确认时无处可点。
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable {
+                                        context.findActivity()?.let { UpdateChecker.check(it, true) }
+                                    }
+                                    .padding(vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "检查更新",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    "点击检查",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             InfoRow("安装包大小", apk)
                             InfoRow("用户数据占用", userData)
                             InfoRow("漫画本体占用", comics)
@@ -613,6 +677,20 @@ private fun NightTimeDialog(
 ) {
     var s by remember { mutableStateOf(start) }
     var e by remember { mutableStateOf(end) }
+    // v2.5.8：非法输入不再「点了保存毫无反应」—— 明确报错，并把 9:05 / 21：05 这类写法归一化成 HH:mm。
+    var error by remember { mutableStateOf<String?>(null) }
+
+    /** 归一化 HH:mm：去空格、全角冒号转半角、时分各补零；非法返回 null。 */
+    fun normalize(raw: String): String? {
+        val t = raw.trim().replace('：', ':').replace(" ", "")
+        val p = t.split(":")
+        if (p.size != 2) return null
+        val h = p[0].toIntOrNull() ?: return null
+        val m = p[1].toIntOrNull() ?: return null
+        if (h !in 0..23 || m !in 0..59) return null
+        return String.format(Locale.US, "%02d:%02d", h, m)
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("夜间时段") },
@@ -620,20 +698,41 @@ private fun NightTimeDialog(
             Column {
                 Text("开始（HH:mm）", style = MaterialTheme.typography.labelMedium)
                 OutlinedTextField(
-                    value = s, onValueChange = { s = it },
+                    value = s, onValueChange = { s = it; error = null },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    isError = error != null,
                     shape = RoundedCornerShape(8.dp)   // G10：M3 默认 4dp → 8dp 档
                 )
                 Spacer(Modifier.height(10.dp))
                 Text("结束（HH:mm）", style = MaterialTheme.typography.labelMedium)
                 OutlinedTextField(
-                    value = e, onValueChange = { e = it },
+                    value = e, onValueChange = { e = it; error = null },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    isError = error != null,
                     shape = RoundedCornerShape(8.dp)   // G10
                 )
+                error?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(s, e) }) { Text("保存") } },
+        confirmButton = {
+            TextButton(onClick = {
+                val ns = normalize(s)
+                val ne = normalize(e)
+                when {
+                    ns == null -> error = "开始时间格式不对，请按 HH:mm 填，例如 22:30"
+                    ne == null -> error = "结束时间格式不对，请按 HH:mm 填，例如 07:00"
+                    ns == ne -> error = "开始和结束不能相同"
+                    else -> onConfirm(ns, ne)
+                }
+            }) { Text("保存") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
     )
 }
@@ -678,4 +777,19 @@ private fun CategoryInput(value: String, onChange: (String) -> Unit) {
             textStyle = MaterialTheme.typography.bodyMedium
         )
     }
+}
+
+/**
+ * 从 Compose 的 LocalContext 往上找 Activity。
+ *
+ * 「关于 → 检查更新」要用 [UpdateChecker.check]，它需要 Activity 来弹对话框和 Toast，
+ * 而 LocalContext 拿到的经常是 ContextThemeWrapper，不能直接强转。
+ */
+private fun Context.findActivity(): Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
 }

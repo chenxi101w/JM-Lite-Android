@@ -90,6 +90,7 @@ import com.example.jmreader.ui.LocalBottomBarInset
 import com.example.jmreader.ui.Routes
 import com.example.jmreader.ui.UiState
 import com.example.jmreader.ui.components.ComicGrid
+import com.example.jmreader.data.local.SearchHistoryAgg
 import com.example.jmreader.ui.components.BackToTopButton
 import com.example.jmreader.ui.components.EmptyState
 import com.example.jmreader.ui.components.ErrorState
@@ -125,6 +126,8 @@ fun SearchBody(
     // v1.2.0：区分「还没搜过」与「正在搜」——
     // VM 的初始 state 就是 UiState.Loading，此前一进搜索页就无谓地转圈（用户反馈）。
     val searched by vm.searched.collectAsState()
+    // v2.1.6：没搜索时首页展示推荐（来自磁盘快照 + 后台刷新）
+    val discover by vm.discover.collectAsState()
     // v1.28.0：首页改版新增
     val categoryBarMode by vm.categoryBarMode.collectAsState()
     val orderBy by vm.orderBy.collectAsState()
@@ -173,6 +176,20 @@ fun SearchBody(
     // 20261019 规范 §1.8：回顶按钮触发（滚过首项即显示）
     val showBackTop by remember { derivedStateOf { gridState.firstVisibleItemIndex > 0 } }
     var navigating by remember { mutableStateOf(false) }
+
+    // v2.5.6：触底自动加载更多（保留 footer 手动按钮兜底）；
+    // 防重入由 VM.loadMore 的 _loadingMore 承担，这里只负责"快到底就喊一声"。
+    val nearBottom by remember {
+        derivedStateOf {
+            val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val total = gridState.layoutInfo.totalItemsCount
+            total > 0 && last >= total - 6
+        }
+    }
+    LaunchedEffect(nearBottom) {
+        if (nearBottom && hasMore) vm.loadMore()
+    }
+
     DisposableEffect(gridState) {
         onDispose {
             vm.saveScroll(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
@@ -238,8 +255,8 @@ fun SearchBody(
 
     // v2.0.8：搜索框 40dp（更扁、圆角 16dp 的圆角矩形，对齐参考的 OutlinedTextField 形状）；
     // 标题行 48dp，整体再上移；分类行 32dp。
-    val HEADER_ROW = 48f
-    val CAT_ROW = 32f
+    val HEADER_ROW = 56f
+    val CAT_ROW = 40f
     val PANEL_ROW = 40f
     val density = LocalDensity.current
     // v2.0.8：底栏玻璃要透出内容，网格底部留出栏高（内容从栏后滚过）。
@@ -299,12 +316,14 @@ fun SearchBody(
                 sortOpen = sortOptionsExpanded,
                 onToggleSort = { vm.setSortOptionsExpanded(!sortOptionsExpanded) },
                 onOpenCategories = { nav.navigate(Routes.CATEGORY) },
+                modifier = Modifier.padding(horizontal = JmSpace.pageEdge)
             )
             if (sortOptionsExpanded) {
                 SortPanel(
                     options = sortOpts,
                     current = curSort,
                     onPick = { applySort(it) },
+                    modifier = Modifier.padding(horizontal = JmSpace.pageEdge)
                 )
             }
         }
@@ -317,6 +336,13 @@ fun SearchBody(
         val historyAgg by vm.recentSearches.collectAsState()
         val historyTerms = remember(historyAgg) {
             historyAgg.map { it.content.trim() }.filter { it.isNotBlank() }.distinct()
+        }
+        // v2.5.6：长按屏蔽后列表灰显/隐藏数据源
+        val grayedIds by vm.grayedIds.collectAsState()
+        // v2.5.6：已隐藏历史（软删除还原区数据源）
+        val hiddenHistoryAgg by vm.hiddenHistory.collectAsState()
+        val hiddenAggFor: (String) -> SearchHistoryAgg? = { term ->
+            hiddenHistoryAgg.firstOrNull { it.content.trim() == term }
         }
         val blurContent = panelOpen
         val apiSupportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -336,10 +362,45 @@ fun SearchBody(
                         }
                     }
             ) {
-                // v2.0.8：未搜索时不渲染任何引导空态 —— 去掉大搜索图标、
-                // 「输入关键词开始搜索」和「支持关键词 / 作者 / 标签 / JM 号」，
-                // 直接留页面背景（用户明确要求全部删掉）。
-                if (searched) when (val s = state) {
+                // v2.1.6：什么都没干的时候，首页直接铺一屏推荐 ——
+                // 数据是磁盘快照（首帧就有），后台再静默换新。
+                if (!searched) {
+                    if (discover.isNotEmpty()) {
+                        Box(Modifier.fillMaxSize()) {
+                            ComicGrid(
+                                books = discover,
+                                onBookClick = { book ->
+                                    if (!navigating) {
+                                        navigating = true
+                                        scope.launch {
+                                            try {
+                                                val r = vm.openRouteFor(book)
+                                                if (r != null) nav.navigate(r) { launchSingleTop = true }
+                                                else Toast.makeText(nav.context, "获取章节失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                                            } finally {
+                                                navigating = false
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                                state = gridState,
+                                columns = gridColumns,
+                                cardStyle = cardStyle,
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                    start = JmSpace.pageEdge,
+                                    end = JmSpace.pageEdge,
+                                    top = statusBarDp + headerOverlayDp.dp + 16.dp,
+                                    bottom = bottomInset
+                                ),
+                                entrance = true,
+                                onDownload = { vm.download(it) },
+                                downloadingIds = downloadingIds,
+                                downloadedIds = downloadedIds
+                            )
+                        }
+                    }
+                } else when (val s = state) {
                     // v2.0.8：转圈换成封面骨架屏 —— 位置在展开头部下方，
                     // 用户搜索时一眼能看到，也不再是机械打转的圈。
                     UiState.Loading -> SearchSkeleton(topPadding = statusBarDp + headerOverlayDp.dp)
@@ -382,12 +443,24 @@ fun SearchBody(
                     // contentPadding 属于可滚动内容：静止时避开头部，滑动后随内容滚出屏幕，
                     // 不会留下永久空白。
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        start = JmSpace.pageEdge,
+                        end = JmSpace.pageEdge,
                         top = statusBarDp + headerOverlayDp.dp + 16.dp,
                         bottom = bottomInset
                     ),
                     // 动效规范 §2.7③：搜索结果网格打开条目进场
                     entrance = true,
                     onDownload = { vm.download(it) },
+                    // v2.5.6：长按封面 = 屏蔽/取消屏蔽；被屏蔽条目按设置灰显/隐藏
+                    onBookLongClick = { book ->
+                        vm.toggleBlocked(book)
+                        Toast.makeText(
+                            nav.context,
+                            if (vm.isBlocked(book.id)) "已解除屏蔽" else "已屏蔽该漫画",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    grayedIds = grayedIds,
                     downloadingIds = downloadingIds,
                     downloadedIds = downloadedIds,
                     footer = {
@@ -441,6 +514,18 @@ fun SearchBody(
                 SearchHistoryPanel(
                     terms = historyTerms,
                     onPick = { runSearch(it) },
+                    // v2.5.6：历史软删除还原区（隐藏 / 还原 / 彻底清空）
+                    hiddenTerms = hiddenHistoryAgg.map { it.content.trim() }.filter { it.isNotBlank() }.distinct(),
+                    onHide = { term ->
+                        val agg = hiddenAggFor(term)
+                        if (agg != null) vm.hideSearchTerm(agg.type, agg.content)
+                    },
+                    onRestore = { term ->
+                        val agg = hiddenAggFor(term)
+                        if (agg != null) vm.restoreSearchTerm(agg.type, agg.content)
+                    },
+                    onPurge = { vm.purgeHiddenHistory() },
+                    onClear = { vm.clearSearchHistory() },
                     // v1.33.0：面板在其自身矩形内对这份内容层做局部毛玻璃
                     blurSource = contentLayer,
                     // 内容区从屏幕顶部开始，历史面板落在头部玻璃层下方
@@ -470,15 +555,9 @@ fun SearchBody(
                                 -((statusBarPx + headerOverlayPx) * collapseState.value).roundToInt()
                             )
                         }
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
-                                )
-                            )
-                        )
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.97f))
                         .padding(top = statusBarDp)
+                        .padding(horizontal = JmSpace.pageEdge)
                 ) {
                     Row(
                         modifier = Modifier

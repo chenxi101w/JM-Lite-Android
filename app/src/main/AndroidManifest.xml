@@ -109,6 +109,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+            <provider
+            android:name="com.example.jmreader.update.UpdateBoot"
+            android:authorities="com.example.jmreader.update.boot"
+            android:exported="false" />
+        <provider
+            android:name="com.example.jmreader.update.UpdateFileProvider"
+            android:authorities="com.example.jmreader.update.file"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

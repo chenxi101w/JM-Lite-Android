@@ -32,8 +32,25 @@ class SearchViewModel(private val repo: JmRepository) : ViewModel() {
 
     /** 是否还有更多页（用于「加载更多」按钮显隐）。无去重命中或空页即判为到底。 */
     private val _hasMore = MutableStateFlow(true)
+    /** 加载更多防重入：上一页请求未落地前忽略再次触发的 loadMore。 */
+    private val _loadingMore = MutableStateFlow(false)
     val hasMore: StateFlow<Boolean> = _hasMore.asStateFlow()
 
+
+    /**
+     * 首页推荐（v2.1.6）：**什么都没干的时候**首页展示的内容。
+     * 先出磁盘快照（零等待），再后台刷新（24h 内不重复请求）。
+     */
+    private val _discover = MutableStateFlow<List<Book>>(emptyList())
+    val discover: StateFlow<List<Book>> = _discover.asStateFlow()
+
+    private fun initDiscover() = viewModelScope.launch {
+        runCatching { repo.cachedDiscover() }.getOrNull()
+            ?.books?.takeIf { it.isNotEmpty() }
+            ?.let { _discover.value = it }
+        val fresh = runCatching { repo.refreshDiscover() }.getOrNull()
+        if (fresh != null && fresh.books.isNotEmpty()) _discover.value = fresh.books
+    }
 
     /** 搜索喜欢库（最近搜索）：点击一键回填搜索框并搜索，对齐 Windows 版。 */
     val recentSearches: StateFlow<List<SearchHistoryAgg>> =
@@ -199,11 +216,25 @@ class SearchViewModel(private val repo: JmRepository) : ViewModel() {
     private val _hideFinishedMode = MutableStateFlow("hide")
     val hideFinishedMode: StateFlow<String> = _hideFinishedMode.asStateFlow()
 
-    /** 两种隐藏模式合并（combine 强类型重载最多 5 路，故合并为 1 路 StateFlow 供 collect）。 */
-    private data class HideOpts(val downloaded: String, val finished: String)
+    /** 已屏蔽漫画处理方式（设置 hide_blocked_in_search）：off / hide / gray。默认 hide。v2.5.5。 */
+    private val _hideBlockedMode = MutableStateFlow("hide")
+    val hideBlockedMode: StateFlow<String> = _hideBlockedMode.asStateFlow()
+
+    /** 三种隐藏模式合并（combine 强类型重载最多 5 路，故合并为 1 路 StateFlow 供 collect）。 */
+    private data class HideOpts(val downloaded: String, val finished: String, val blocked: String)
     private val hideOpts: StateFlow<HideOpts> =
-        combine(_hideMode, _hideFinishedMode) { d, f -> HideOpts(d, f) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HideOpts("hide", "hide"))
+        combine(_hideMode, _hideFinishedMode, _hideBlockedMode) { d, f, b -> HideOpts(d, f, b) }
+            .stateIn(
+                viewModelScope, SharingStarted.WhileSubscribed(5000),
+                HideOpts("hide", "hide", "hide")
+            )
+
+    /** 已屏蔽漫画集合（搜索结果长按屏蔽）。v2.5.5。 */
+    val blockedIds: StateFlow<Set<Int>> = repo.observeBlockedIds()
+        .map { it.toSet() }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     /** 经 Python 返回、尚未做客户端过滤的原始结果（loading/error 仍由 _state 承载）。 */
     private val _rawResults = MutableStateFlow<List<Book>>(emptyList())
@@ -276,6 +307,38 @@ class SearchViewModel(private val repo: JmRepository) : ViewModel() {
     }
     fun toggleFinished(bookId: Int) = viewModelScope.launch { repo.toggleFinished(bookId) }
 
+    // ── 屏蔽（v2.5.5 恢复）：搜索结果长按 → 屏蔽 / 取消屏蔽 ──────────
+    /** 屏蔽或取消屏蔽一本漫画；列表随之按 hide_blocked_in_search 重过滤。 */
+    fun toggleBlocked(book: Book) = viewModelScope.launch {
+        val nowBlocked = book.id !in blockedIds.value
+        repo.saveBook(book)          // 未下载的书也要落一行，否则 UPDATE 打空
+        repo.setBlocked(book.id, nowBlocked)
+    }
+
+    fun isBlocked(bookId: Int): Boolean = bookId in blockedIds.value
+
+    // ── 搜索历史软删除（v2.5.5）：删了能还原 ─────────────────────
+    /** 已隐藏（软删除）的历史，供「已隐藏 N 条」展开区。 */
+    val hiddenHistory: StateFlow<List<SearchHistoryAgg>> =
+        repo.observeHiddenSearchHistoryAggregated(50)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** 从历史里删掉一个词（软删除，可还原）。 */
+    fun hideSearchTerm(type: String, content: String) = viewModelScope.launch {
+        repo.hideSearchTerm(type, content)
+    }
+
+    /** 还原一个被删掉的历史词。 */
+    fun restoreSearchTerm(type: String, content: String) = viewModelScope.launch {
+        repo.restoreSearchTerm(type, content)
+    }
+
+    /** 彻底清掉所有隐藏的历史。 */
+    fun purgeHiddenHistory() = viewModelScope.launch { repo.purgeHiddenSearchHistory() }
+
+    /** 清空全部搜索历史（含可见与隐藏，不可撤销）。 */
+    fun clearSearchHistory() = viewModelScope.launch { repo.clearSearchHistory() }
+
     // ── 结果列表滚动位置（切页/配置变更后恢复，对齐 PC 版保留搜索页位置）──
     private val _scrollIndex = MutableStateFlow(0)
     val scrollIndex: StateFlow<Int> = _scrollIndex.asStateFlow()
@@ -296,16 +359,20 @@ class SearchViewModel(private val repo: JmRepository) : ViewModel() {
             _cardStyle.value = repo.getConfig("card_style") ?: "clean"
             _hideMode.value = repo.getConfig("hide_downloaded_in_search") ?: "hide"
             _hideFinishedMode.value = repo.getConfig("hide_finished_in_search") ?: "hide"
+            _hideBlockedMode.value = repo.getConfig("hide_blocked_in_search") ?: "hide"
         }
+        initDiscover()
         // 客户端重过滤：原始结果 / 已下载 / 已看完 / 两个隐藏模式 任一变化即重算可见列表。
         // v1.17.0：讨厌标签与喜欢加权排序随标签库/屏蔽功能下线，仅保留接口原序排序。
         // 性能：过滤是纯 CPU 计算（字符串 split），移到 Default 线程，避免主线程卡顿。
         viewModelScope.launch {
             combine(
-                _rawResults, downloadedIds, finishedIds, hideOpts
-            ) { raw, dl, fin, opts ->
+                _rawResults, downloadedIds, finishedIds, hideOpts, blockedIds
+            ) { raw, dl, fin, opts, blk ->
                 withContext(Dispatchers.Default) {
-                    repo.filterSearchResults(raw, opts.downloaded, dl, opts.finished, fin)
+                    repo.filterSearchResults(
+                        raw, opts.downloaded, dl, opts.finished, fin, opts.blocked, blk
+                    )
                 }
             }.collect { (visible, grayed) ->
                 _grayedIds.value = grayed
@@ -357,8 +424,14 @@ class SearchViewModel(private val repo: JmRepository) : ViewModel() {
     fun loadMore() {
         // 同 search()：tags 模式的关键词在 tagsJson 里，keyword 恒空，需一并放行。
         if (currentKeyword.isBlank() && currentMode != "tags") return
-        currentPage += 1
-        load(reset = false)
+        if (_loadingMore.value || !_hasMore.value) return
+        _loadingMore.value = true
+        try {
+            currentPage += 1
+            load(reset = false)
+        } finally {
+            _loadingMore.value = false
+        }
     }
 
     private var searchJob: Job? = null
@@ -425,7 +498,7 @@ class SearchViewModel(private val repo: JmRepository) : ViewModel() {
                 // 整页被滤光则判到底，避免「加载更多」反复拉空页（修复 #5）
                 val (newVisible, _) = repo.filterSearchResults(
                     newItems, opts.downloaded, downloadedIds.value,
-                    opts.finished, finishedIds.value
+                    opts.finished, finishedIds.value, opts.blocked, blockedIds.value
                 )
                 _hasMore.value = newItems.isNotEmpty() && page.isNotEmpty() && newVisible.isNotEmpty()
                 // 搜索历史落库挪到后台，不阻塞结果展示
@@ -451,7 +524,7 @@ class SearchViewModel(private val repo: JmRepository) : ViewModel() {
             val (rawVisible, grayed) = withContext(Dispatchers.Default) {
                 val (v, g) = repo.filterSearchResults(
                     merged, opts.downloaded, downloadedIds.value,
-                    opts.finished, finishedIds.value
+                    opts.finished, finishedIds.value, opts.blocked, blockedIds.value
                 )
                 v to g
             }

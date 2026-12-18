@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.example.jmreader.ui.theme.JmMotion
+import com.example.jmreader.ui.theme.JmSpace
 import com.example.jmreader.ui.theme.jmTween
 import kotlinx.coroutines.launch
 
@@ -58,11 +59,11 @@ fun EmptyState(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))
-        Text(title, style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface)
         if (hint != null) {
-            Spacer(Modifier.height(4.dp))
-            Text(hint, style = MaterialTheme.typography.labelSmall,
+            Spacer(Modifier.height(JmSpace.xs))
+            Text(hint, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (actionLabel != null && action != null) {

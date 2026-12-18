@@ -1,616 +1,225 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>JM Lite · UI 调参器</title>
 <style>
   :root{
-    --bg:#EFECE6; --panel:#FFFFFF; --ink:#171717; --muted:#8C8A85;
-    --line:#E3DED4; --accent:#D9503F; --chip:#F0EDE7; --sel:#2F6BFF;
+    --paper:#f6f7f9; --card:#ffffff; --ink:#12141a; --muted:#5b6270; --line:#e3e6eb;
+    --brand:#b3261e; --brand-soft:#fdeceb; --accent:#48627e; --ok:#1e7d4f;
+    --phone-w:360px; --phone-h:780px; --shadow:0 8px 30px rgba(18,20,26,.12);
   }
-  *{box-sizing:border-box;margin:0;padding:0}
-  html,body{height:100%}
-  body{background:var(--bg);color:var(--ink);font-family:"PingFang SC","Microsoft YaHei",sans-serif;display:flex;overflow:hidden}
-
-  /* ── 左侧画布 ── */
-  .workspace{flex:1;display:flex;flex-direction:column;min-width:0}
-  .topbar{height:58px;display:flex;align-items:center;gap:14px;padding:0 22px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.6)}
-  .topbar b{font-size:15px;letter-spacing:.2px;flex:none}
-  .topbar > span{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .tabs{flex:none}
-  .tabs{display:flex;gap:6px;margin-left:auto;background:var(--chip);padding:4px;border-radius:999px}
-  .tabs button{border:0;background:transparent;padding:7px 16px;border-radius:999px;font-size:12px;color:var(--muted);cursor:pointer}
-  .tabs button.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.06)}
-  .statebar{display:flex;align-items:center;gap:8px;margin-left:10px;padding-left:12px;border-left:1px solid var(--line);font-size:11px;color:var(--muted);white-space:nowrap;flex:none}
-  .statebar button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 9px;font-size:11px;cursor:pointer;color:#5E5B55}
-  .statebar button:hover{border-color:#C9C3B8}
-  .statebar input[type=range]{width:96px;accent-color:var(--accent)}
-  .statebar b{color:var(--ink);min-width:34px;text-align:right;font-weight:600}
-  .statebar .ck{display:flex;align-items:center;gap:3px;cursor:pointer}
-  .statebar .ck input{accent-color:var(--accent)}
-  /* 静态模拟：搜索区高度收起 + 底部导航下移（不动真实布局，只做视觉） */
-  .home-head{overflow:hidden;transition:height .22s cubic-bezier(.2,.7,.2,1),opacity .16s ease}
-  .nav-wrap{transition:transform .22s cubic-bezier(.2,.7,.2,1),opacity .16s ease;will-change:transform}
-  .canvas{flex:1;display:flex;align-items:flex-start;justify-content:center;padding:34px 20px;overflow:auto}
-  .phone{width:376px;height:812px;border-radius:44px;background:#fff;border:1px solid #DDD8CE;
-         box-shadow:0 26px 60px rgba(30,25,18,.16);position:relative;overflow:hidden;flex:none}
-  .phone .notch{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:112px;height:26px;border-radius:14px;background:#111;z-index:5}
-  .status{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:12px;font-weight:600}
-  .screen{position:absolute;inset:0;padding-top:44px;display:flex;flex-direction:column}
-  .pad{padding:0 20px;display:flex;flex-direction:column;min-height:0}
-  .page{display:none;flex:1;min-height:0}
-  .page.on{display:flex;flex-direction:column}
-
-  /* 可编辑元素基础样式 */
-  [data-key]{position:relative;cursor:grab;outline:1px dashed transparent;outline-offset:2px;user-select:none}
-  [data-key]:hover{outline-color:rgba(47,107,255,.45)}
-  [data-key].sel{outline:2px solid var(--sel);outline-offset:2px;z-index:3}
-  [data-key].sel::after{content:attr(data-name);position:absolute;left:0;top:-20px;background:var(--sel);color:#fff;
-       font-size:10px;padding:2px 6px;border-radius:4px;white-space:nowrap;pointer-events:none}
-  [data-key].dragging{cursor:grabbing}
-
-  .title-row{height:54px;display:flex;align-items:center;justify-content:space-between}
-  .title-row h2{font-size:26px;letter-spacing:-.6px}
-  .icon-btn{width:48px;height:48px;display:flex;align-items:center;justify-content:center;border-radius:14px;color:#8C8A85}
-  .search{height:54px;border-radius:999px;background:var(--chip);display:flex;align-items:center;padding:0 18px;gap:10px;
-          color:#9B9892;font-size:14px;margin:6px 0 14px}
-  .search .go{margin-left:auto;color:var(--accent);font-size:13px}
-  .chips{display:flex;align-items:center;gap:8px;height:40px;margin-bottom:12px;overflow:hidden}
-  .chip{height:32px;padding:0 14px;border-radius:999px;background:var(--chip);display:flex;align-items:center;font-size:13px;color:#5E5B55;white-space:nowrap}
-  .chip.on{background:#181818;color:#fff;font-weight:600}
-  .sort{margin-left:auto;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:4px;white-space:nowrap}
-  .grid{display:grid;grid-template-columns:1fr 1fr;column-gap:14px;row-gap:20px;padding-bottom:14px}
-  .card .cover{width:100%;aspect-ratio:3/4;border-radius:14px;overflow:hidden;background:#E9E5DD}
-  .card .cover img{width:100%;height:100%;object-fit:cover;display:block}
-  .card h3{font-size:13.5px;line-height:1.35;margin-top:9px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .card p{font-size:11.5px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .spacer{flex:1}
-  .nav{height:62px;margin:0 14px 16px;border-radius:22px;background:rgba(255,255,255,.94);border:1px solid var(--line);
-       box-shadow:0 12px 28px rgba(30,25,18,.10);display:flex;align-items:center;justify-content:space-around}
-  .nav .item{display:flex;flex-direction:column;align-items:center;gap:3px;color:#8F8C86;font-size:10.5px;min-width:86px}
-  .nav .item.on{color:#141414;font-weight:600}
-  .nav .dot{width:18px;height:18px;border-radius:6px;background:currentColor;opacity:.9}
-  .nav .dot.off{width:16px;height:16px;border-radius:4px;background:#CFCBC3}
-
-  .seg{display:flex;gap:6px;background:var(--chip);padding:4px;border-radius:999px;margin:2px 0 10px}
-  .seg span{flex:1;text-align:center;font-size:12px;color:var(--muted);padding:7px 0;border-radius:999px}
-  .seg span.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.06)}
-  .list{display:flex;flex-direction:column}
-  .row{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
-  .row:last-child{border-bottom:0}
-  .thumb{width:76px;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:#E9E5DD;flex:none}
-  .thumb img{width:100%;height:100%;object-fit:cover}
-  .meta{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
-  .meta h3{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .meta .sub{font-size:11.5px;color:var(--muted);margin-top:5px}
-  .bar{height:4px;border-radius:2px;background:#EDEAE3;margin-top:9px;overflow:hidden}
-  .bar i{display:block;height:100%;background:var(--accent);border-radius:2px}
-  .profile{display:flex;align-items:center;gap:14px;padding:6px 2px 16px}
-  .appicon{width:58px;height:58px;border-radius:16px;background:#171717;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800}
-  .profile h3{font-size:17px;font-weight:700}
-  .profile p{font-size:11.5px;color:var(--muted);margin-top:5px}
-  .group{background:#fff;border:1px solid var(--line);border-radius:16px;padding:4px 0;margin-bottom:12px}
-  .grow{display:flex;align-items:center;gap:12px;padding:14px}
-  .gicon{width:34px;height:34px;border-radius:10px;background:var(--chip);display:flex;align-items:center;justify-content:center;font-size:15px}
-  .grow .txt{flex:1}
-  .grow .txt b{display:block;font-size:14px;font-weight:600}
-  .grow .txt small{display:block;font-size:11px;color:var(--muted);margin-top:3px}
-  .grow .val{font-size:12px;color:var(--muted)}
-
-  /* ── 右侧面板 ── */
-  .panel{width:330px;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
-  .panel h3{font-size:14px;padding:18px 18px 10px}
-  .panel .sub{font-size:11px;color:var(--muted);padding:0 18px 12px;line-height:1.6}
-  .elist{padding:0 12px 12px;display:flex;flex-direction:column;gap:4px;max-height:230px;overflow:auto}
-  .elist button{text-align:left;border:1px solid transparent;background:transparent;padding:8px 10px;border-radius:8px;font-size:12px;color:#5E5B55;cursor:pointer}
-  .elist button:hover{background:var(--chip)}
-  .elist button.on{background:#EEF3FF;border-color:#CBDCFF;color:#1E4FCB;font-weight:600}
-  .props{padding:12px 16px;border-top:1px solid var(--line);overflow:auto;flex:1}
-  .prop{margin-bottom:11px}
-  .prop label{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:5px}
-  .prop label b{color:var(--ink);font-weight:600}
-  .prop .line{display:flex;gap:8px;align-items:center}
-  .prop input[type=range]{flex:1;accent-color:var(--accent)}
-  .prop input[type=number]{width:64px;height:28px;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:12px;text-align:right}
-  .empty{padding:24px 18px;color:var(--muted);font-size:12px;line-height:1.7}
-  .panel .foot{margin-top:auto;border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:8px;flex-wrap:wrap}
-  .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 12px;font-size:12px;cursor:pointer}
-  .btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
-  .btn.danger{color:#B23B2E;border-color:#F0D6D2}
-  .hint{font-size:11px;color:var(--muted);padding:10px 18px 0;line-height:1.7}
-
-  .modal{position:fixed;inset:0;background:rgba(20,18,14,.45);display:none;align-items:center;justify-content:center;z-index:99}
-  .modal.on{display:flex}
-  .modal .box{width:620px;max-width:92vw;background:#fff;border-radius:16px;padding:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
-  .modal h4{font-size:15px;margin-bottom:10px}
-  .modal textarea{width:100%;height:360px;border:1px solid var(--line);border-radius:10px;padding:12px;font:12px/1.6 Consolas,monospace;resize:vertical}
-  .modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+  body[data-theme="ink"]{
+    --paper:#0f1116; --card:#1a1e26; --ink:#eef1f6; --muted:#a2aab8; --line:#2c3340;
+    --brand:#e5564b; --brand-soft:#3a1f1e; --accent:#8fb3d9; --ok:#5fcf96;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--paper);color:var(--ink);}
+  header{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5}
+  header h1{font-size:16px;margin:0;font-weight:700}
+  .tabs{display:flex;gap:6px;margin-left:auto}
+  .tab{border:1px solid var(--line);background:transparent;color:var(--muted);padding:6px 14px;border-radius:999px;cursor:pointer}
+  .tab[aria-selected="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+  .theme{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:6px 10px;cursor:pointer}
+  main{display:grid;grid-template-columns:minmax(420px,1fr) 300px;gap:18px;padding:18px;max-width:1180px;margin:0 auto}
+  .stage{display:flex;justify-content:center;align-items:flex-start;min-height:var(--phone-h)}
+  .phone{width:var(--phone-w);height:var(--phone-h);background:var(--card);border:1px solid var(--line);border-radius:28px;box-shadow:var(--shadow);position:relative;overflow:hidden;flex:none}
+  .page{display:none;position:absolute;inset:0}
+  .page[data-active="1"]{display:block}
+  .el{position:absolute;border:1px dashed transparent;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:move;user-select:none;white-space:nowrap}
+  .el:hover{border-color:var(--accent)}
+  .el.sel{border:2px solid var(--brand);background:var(--brand-soft)!important;outline:none}
+  .el .tag{position:absolute;left:2px;top:2px;font-size:9px;color:var(--muted);opacity:.8;pointer-events:none}
+  .search{background:var(--paper);color:var(--muted)}
+  .title{font-weight:700;color:var(--ink)}
+  .card{background:var(--paper);color:var(--ink)}
+  .nav{position:absolute;left:0;right:0;bottom:0;height:56px;background:var(--card);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-around;color:var(--muted);font-size:12px}
+  aside{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;height:max-content;position:sticky;top:70px}
+  aside h2{font-size:13px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .row{display:flex;align-items:center;gap:8px;margin:7px 0}
+  .row label{width:46px;color:var(--muted);font-size:12px}
+  .row input[type=number]{flex:1;min-width:0;padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font:12px monospace}
+  .seList{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 14px}
+  .seList button{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:6px;padding:4px 8px;font-size:11px;cursor:pointer}
+  .seList button.on{border-color:var(--brand);color:var(--brand)}
+  .sep{height:1px;background:var(--line);margin:14px 0}
+  .slider{width:100%}
+  .btns{display:flex;gap:8px;margin-top:10px}
+  .btn{flex:1;border:0;border-radius:8px;padding:8px 6px;font-size:12px;cursor:pointer;background:var(--brand);color:#fff}
+  .btn.alt{background:var(--paper);color:var(--ink);border:1px solid var(--line)}
+  textarea{width:100%;height:120px;margin-top:10px;font:11px/1.4 monospace;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;resize:vertical}
+  .hint{font-size:11px;color:var(--muted);margin-top:8px}
+  .collapseBox{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px}
 </style>
 </head>
 <body>
-
-<div class="workspace">
-  <div class="topbar">
-    <b>JM Lite · UI 调参器</b>
-    <span>点元素选中 · 拖动移动 · 方向键微调（Shift=10px）</span>
-    <div class="statebar">
-      <button id="stExpand">展开</button>
-      <button id="stCollapse">收起</button>
-      <input type="range" id="prog" min="0" max="100" step="1" value="0">
-      <b id="progv">0%</b>
-      <label class="ck"><input type="checkbox" id="ckSearch" checked>搜索区</label>
-      <label class="ck"><input type="checkbox" id="ckNav" checked>导航</label>
-    </div>
-    <div class="tabs">
-      <button data-page="home" class="on">首页</button>
-      <button data-page="library">书架</button>
-      <button data-page="settings">设置</button>
-    </div>
+<header>
+  <h1>JM Lite · UI 调参器</h1>
+  <div class="tabs" role="tablist">
+    <button class="tab" data-page="home" aria-selected="true">首页</button>
+    <button class="tab" data-page="shelf" aria-selected="false">书架</button>
+    <button class="tab" data-page="settings" aria-selected="false">设置</button>
   </div>
-
-  <div class="canvas">
+  <button class="theme" id="themeBtn">墨夜</button>
+</header>
+<main>
+  <section class="stage">
     <div class="phone" id="phone">
-      <div class="notch"></div>
-      <div class="status"><span>9:41</span><span>●●● ▮</span></div>
-      <div class="screen">
-
-        <!-- 首页 -->
-        <div class="page on" data-page="home">
-          <div class="pad">
-            <div class="home-head" id="homeHead">
-            <div class="title-row" style="justify-content:space-between">
-              <h2 data-key="home.title" data-name="标题">发现</h2>
-              <div class="icon-btn" data-key="home.download" data-name="下载按钮">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
-              </div>
-            </div>
-            <div class="search" data-key="home.search" data-name="搜索栏">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              搜索漫画、作者或 JM 号
-              <span class="go">搜索</span>
-            </div>
-            <div class="chips" data-key="home.chips" data-name="分类行">
-              <span class="chip on">全部</span><span class="chip">悬疑</span><span class="chip">恋爱</span><span class="chip">奇幻</span>
-              <span class="sort" data-key="home.sort" data-name="排序按钮">最新⌄</span>
-            </div>
-            </div><!-- /home-head -->
-            <div class="grid" data-key="home.grid" data-name="封面网格">
-              <div class="card" data-key="home.card" data-name="漫画卡片">
-                <div class="cover"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20a%20young%20witch%20standing%20in%20a%20misty%20forest%2C%20warm%20amber%20light%2C%20detailed%20anime%20art%2C%20no%20text%2C%20portrait&image_size=portrait_4_3"></div>
-                <h3>雾港来信</h3><p>森野千织</p>
-              </div>
-              <div class="card" data-key="home.card" data-name="漫画卡片">
-                <div class="cover"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20two%20teenagers%20at%20a%20seaside%20town%20in%20summer%2C%20blue%20sky%2C%20nostalgic%20anime%20style%2C%20no%20text%2C%20portrait&image_size=portrait_4_3" alt=""></div>
-                <h3>夏日回声</h3><p>青木遥</p>
-              </div>
-              <div class="card" data-key="home.card" data-name="漫画卡片">
-                <div class="cover"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20a%20girl%20in%20a%20space%20suit%20watching%20stars%2C%20purple%20night%20sky%2C%20soft%20glow%2C%20anime%20art%2C%20no%20text%2C%20portrait&image_size=portrait_4_3" alt=""></div>
-                <h3>星轨旅人</h3><p>月岛凛</p>
-              </div>
-              <div class="card" data-key="home.card" data-name="漫画卡片">
-                <div class="cover"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20a%20small%20convenience%20store%20at%20night%2C%20warm%20lights%2C%20rainy%20street%2C%20anime%20style%2C%20no%20text%2C%20portrait&image_size=portrait_4_3" alt=""></div>
-                <h3>月下便利店</h3><p>小林灯</p>
-              </div>
-            </div>
-          </div>
-          <div class="spacer"></div>
-          <div class="nav-wrap">
-            <div class="nav" data-key="home.nav" data-name="底部导航">
-              <div class="item on"><span class="dot"></span>首页</div>
-              <div class="item"><span class="dot off"></span>书架</div>
-              <div class="item"><span class="dot off"></span>设置</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 书架 -->
-        <div class="page" data-page="library">
-          <div class="pad">
-            <div class="title-row">
-              <h2 data-key="library.title" data-name="书架标题">书架 <span style="font-size:13px;color:#8C8A85;font-weight:500">12 本</span></h2>
-            </div>
-            <div class="seg" data-key="library.seg" data-name="分段控件">
-              <span class="on">全部</span><span>在读</span><span>已读完</span>
-            </div>
-            <div class="list" data-key="library.row" data-name="书架条目">
-              <div class="row">
-                <div class="thumb"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20a%20young%20witch%20standing%20in%20a%20misty%20forest%2C%20warm%20amber%20light%2C%20detailed%20anime%20art%2C%20no%20text%2C%20portrait&image_size=portrait_4_3" alt=""></div>
-                <div class="meta"><h3>雾港来信</h3><div class="sub">第 7 话 · 62%</div><div class="bar"><i style="width:62%"></i></div></div>
-              </div>
-              <div class="row">
-                <div class="thumb"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20a%20girl%20in%20a%20space%20suit%20watching%20stars%2C%20purple%20night%20sky%2C%20soft%20glow%2C%20anime%20art%2C%20no%20text%2C%20portrait&image_size=portrait_4_3" alt=""></div>
-                <div class="meta"><h3>星轨旅人</h3><div class="sub">第 2 话 · 18%</div><div class="bar"><i style="width:18%"></i></div></div>
-              </div>
-              <div class="row">
-                <div class="thumb"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20an%20underwater%20library%20with%20a%20diver%2C%20deep%20teal%20tones%2C%20dreamy%20anime%20art%2C%20no%20text%2C%20portrait&image_size=portrait_4_3" alt=""></div>
-                <div class="meta"><h3>深海图书馆</h3><div class="sub">已读完 · 共 1 卷</div><div class="bar"><i style="width:100%;background:#9A958B"></i></div></div>
-              </div>
-              <div class="row" style="border-bottom:0">
-                <div class="thumb"><img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=manga%20cover%20illustration%2C%20a%20snowy%20train%20crossing%20a%20mountain%20village%2C%20warm%20cabin%20lights%2C%20anime%20art%2C%20no%20text%2C%20portrait&image_size=portrait_4_3" alt=""></div>
-                <div class="meta"><h3>北境列车</h3><div class="sub">第 1 话 · 7%</div><div class="bar"><i style="width:7%"></i></div></div>
-              </div>
-            </div>
-          </div>
-          <div class="spacer"></div>
-          <div class="nav-wrap">
-            <div class="nav" data-key="library.nav" data-name="底部导航">
-              <div class="item"><span class="dot off"></span>首页</div>
-              <div class="item on"><span class="dot"></span>书架</div>
-              <div class="item"><span class="dot off"></span>设置</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 设置 -->
-        <div class="page" data-page="settings">
-          <div class="pad">
-            <div class="title-row"><h2 data-key="settings.title" data-name="设置标题">设置</h2></div>
-            <div class="profile" data-key="settings.profile" data-name="App 标识">
-              <div class="appicon">JM</div>
-              <div><h3>JM Lite</h3><p>版本 2.0.4（204）</p></div>
-            </div>
-            <div class="group" data-key="settings.group" data-name="设置分组卡">
-              <div class="grow"><div class="gicon">◐</div><div class="txt"><b>外观</b><small>主题、字体、夜间时段</small></div><div class="val">冷白 ›</div></div>
-              <div class="grow"><div class="gicon">▤</div><div class="txt"><b>书架</b><small>列数、排序、已读完</small></div><div class="val">2 列 ›</div></div>
-              <div class="grow"><div class="gicon">⌕</div><div class="txt"><b>搜索</b><small>排序、屏蔽规则、列数</small></div><div class="val">最新 ›</div></div>
-              <div class="grow"><div class="gicon">⇣</div><div class="txt"><b>下载</b><small>并发、队列、存储</small></div><div class="val">24 并发 ›</div></div>
-            </div>
-            <div class="group" data-key="settings.group" data-name="设置分组卡">
-              <div class="grow"><div class="gicon">ⓘ</div><div class="txt"><b>关于</b><small>版本、占用、开源许可</small></div><div class="val">›</div></div>
-            </div>
-          </div>
-          <div class="spacer"></div>
-          <div class="nav-wrap">
-            <div class="nav" data-key="settings.nav" data-name="底部导航">
-              <div class="item"><span class="dot off"></span>首页</div>
-              <div class="item"><span class="dot off"></span>书架</div>
-              <div class="item on"><span class="dot"></span>设置</div>
-            </div>
-          </div>
-        </div>
-
-      </div>
+      <div class="page" data-page="home" data-active="1"></div>
+      <div class="page" data-page="shelf"></div>
+      <div class="page" data-page="settings"></div>
     </div>
-  </div>
-</div>
-
-<!-- 右侧面板 -->
-<div class="panel">
-  <h3>可调元素</h3>
-  <div class="sub">选中元素后可调 X/Y、宽高、圆角、字号、间距。<br>
-    顶部「收起 / 展开 + 滑块」模拟 App 的隐藏搜索区与底部导航；用滑块可查看中间态。<br>
-    改完点「导出 JSON」发给我（包含 _collapse 状态）。</div>
-  <div class="elist" id="elist"></div>
-  <div class="props" id="props">
-    <div class="empty">还没有选中元素。<br>在左边手机里点一下任意元素。</div>
-  </div>
-  <div class="foot">
-    <button class="btn primary" id="btnExport">导出 JSON</button>
-    <button class="btn" id="btnResetSel">重置当前</button>
-    <button class="btn danger" id="btnResetAll">全部重置</button>
-  </div>
-</div>
-
-<div class="modal" id="modal">
-  <div class="box">
-    <h4>导出的调参 JSON</h4>
-    <textarea id="ta" readonly></textarea>
-    <div class="acts">
-      <button class="btn" id="btnCopy">复制</button>
-      <button class="btn" id="btnDownload">下载 .json</button>
-      <button class="btn primary" id="btnClose">关闭</button>
+  </section>
+  <aside>
+    <h2>元素</h2>
+    <div class="seList" id="seList"></div>
+    <h2>数值（x/y/w/h/r → dp，fs → sp）</h2>
+    <div class="row"><label>X</label><input type="number" data-k="x"></div>
+    <div class="row"><label>Y</label><input type="number" data-k="y"></div>
+    <div class="row"><label>宽</label><input type="number" data-k="w"></div>
+    <div class="row"><label>高</label><input type="number" data-k="h"></div>
+    <div class="row"><label>圆角</label><input type="number" data-k="r"></div>
+    <div class="row"><label>字号</label><input type="number" data-k="fs"></div>
+    <div class="row"><label>间距</label><input type="number" data-k="gap"></div>
+    <p class="hint">选中元素后拖动；方向键微调 1，Shift+方向键 10。</p>
+    <div class="sep"></div>
+    <h2>收放模拟</h2>
+    <div class="collapseBox">
+      <div class="row"><label>进度</label><input class="slider" id="prog" type="range" min="0" max="100" value="0"><span id="progVal">0%</span></div>
+      <label><input type="checkbox" id="showSearch" checked> 搜索区</label><br>
+      <label><input type="checkbox" id="showNav" checked> 导航</label>
     </div>
-  </div>
-</div>
-
+    <div class="sep"></div>
+    <div class="btns">
+      <button class="btn" id="exportBtn">导出 JSON</button>
+      <button class="btn alt" id="importBtn">导入</button>
+      <button class="btn alt" id="resetBtn">复位</button>
+    </div>
+    <textarea id="jsonBox" spellcheck="false" placeholder="导出结果 / 粘贴 JSON 后点导入"></textarea>
+  </aside>
+</main>
 <script>
-/* ──────────────────────────────────────────────────────────────
-   JM Lite UI 调参器
-   数据：page → key → { x, y, w, h, r, fs, gap }
-   位置用 transform 偏移，尺寸/圆角/字号/间距直接写 style。
-   ────────────────────────────────────────────────────────────── */
-const SCHEMA = {
-  'home.title':     { label:'首页标题', props:['x','y','fs'] },
-  'home.download':  { label:'下载按钮', props:['x','y','w','h','r'] },
-  'home.search':    { label:'搜索栏',   props:['x','y','w','h','r','fs'] },
-  'home.chips':     { label:'分类行',   props:['x','y','h','gap'] },
-  'home.sort':      { label:'排序按钮', props:['x','y','fs'] },
-  'home.grid':      { label:'封面网格', props:['x','y','gap'] },
-  'home.card':      { label:'漫画卡片', props:['x','y','w','r'] },
-  'home.nav':       { label:'底部导航', props:['x','y','h','r','fs'] },
-  'library.title':  { label:'书架标题', props:['x','y','fs'] },
-  'library.seg':    { label:'分段控件', props:['x','y','w','h','r','fs'] },
-  'library.row':    { label:'书架条目', props:['x','y','h','gap','r'] },
-  'library.nav':    { label:'底部导航', props:['x','y','h','r','fs'] },
-  'settings.title': { label:'设置标题', props:['x','y','fs'] },
-  'settings.profile':{ label:'App 标识', props:['x','y','w','h','r','gap'] },
-  'settings.group': { label:'设置分组卡', props:['x','y','w','r','gap'] },
-  'settings.nav':   { label:'底部导航', props:['x','y','h','r','fs'] }
-};
-const META = {
-  x:{label:'X 偏移',min:-120,max:120,step:1,unit:'px'},
-  y:{label:'Y 偏移',min:-120,max:120,step:1,unit:'px'},
-  w:{label:'宽度',min:40,max:340,step:1,unit:'px'},
-  h:{label:'高度',min:24,max:800,step:1,unit:'px'},
-  r:{label:'圆角',min:0,max:40,step:1,unit:'px'},
-  fs:{label:'字号',min:10,max:34,step:0.5,unit:'sp'},
-  gap:{label:'间距',min:0,max:40,step:1,unit:'px'}
-};
-const DEFAULTS = {};
-const STORE_KEY = 'jm_lite_ui_tuner_v1';
-
-const state = load() || {};
-let selected = null;
-
-function defaultsFor(key){
-  const s = SCHEMA[key]; const o = {};
-  s.props.forEach(p => o[p] = p==='fs' ? 14 : p==='r' ? 0 : 0);
-  // 更合理的初始值（与当前预览一致）
-  const preset = {
-    'home.title':{fs:26}, 'home.download':{w:48,h:48,r:14}, 'home.search':{w:316,h:54,r:27,fs:14},
-    'home.chips':{h:40,gap:8}, 'home.sort':{fs:13}, 'home.grid':{gap:14}, 'home.card':{w:147,r:14},
-    'home.nav':{h:62,r:22,fs:10.5},
-    'library.title':{fs:26}, 'library.seg':{w:316,h:38,r:19,fs:12}, 'library.row':{h:118,gap:14,r:0},
-    'library.nav':{h:62,r:22,fs:10.5},
-    'settings.title':{fs:26}, 'settings.profile':{w:316,h:74,r:0,gap:14},
-    'settings.group':{w:316,r:16,gap:12}, 'settings.nav':{h:62,r:22,fs:10.5}
-  }[key] || {};
-  return Object.assign(o, preset);
-}
-
-function load(){
-  try { return JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch(e){ return null; }
-}
-function save(){ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
-
-function get(key){
-  if (!state[key]) state[key] = defaultsFor(key);
-  return state[key];
-}
-
-function apply(key, el){
-  const p = get(key);
-  el.style.transform = `translate(${p.x||0}px, ${p.y||0}px)`;
-  if (p.w) el.style.width = p.w + 'px';
-  // library.row 的「高度」是给每一行用的，不能把列表容器压成一行高
-  if (p.h && key !== 'library.row') el.style.height = p.h + 'px';
-  if (p.r != null) el.style.borderRadius = p.r + 'px';
-  if (p.fs) el.style.fontSize = p.fs + 'px';
-  if (p.gap != null) {
-    if (key === 'home.grid') { el.style.columnGap = p.gap + 'px'; el.style.rowGap = p.gap + 'px'; }
-    else el.style.gap = p.gap + 'px';
-  }
-
-  // 几个需要「作用到子元素」的组件
-  if (key === 'home.card') {
-    el.querySelectorAll('.cover').forEach(c => c.style.borderRadius = (p.r||0) + 'px');
-  }
-  if (key === 'home.nav' || key === 'library.nav' || key === 'settings.nav') {
-    el.querySelectorAll('.item').forEach(i => i.style.fontSize = (p.fs||10.5) + 'px');
-  }
-  if (key === 'library.seg') {
-    el.querySelectorAll('span').forEach(s => s.style.fontSize = (p.fs||12) + 'px');
-  }
-  if (key === 'library.row') {
-    el.querySelectorAll('.row').forEach(r => {
-      if (p.h) r.style.height = p.h + 'px';
-      if (p.gap != null) r.style.gap = p.gap + 'px';
+(function(){
+  "use strict";
+  var DEFAULTS={
+    "_collapse":{"progress":0,"search":true,"nav":true},
+    "home.title":{"x":16,"y":18,"w":200,"h":34,"r":8,"fs":26,"gap":0,"text":"JM 阅读"},
+    "home.search":{"x":16,"y":60,"w":328,"h":54,"r":27,"fs":14,"gap":8,"text":"搜索漫画 / 作者"},
+    "home.card":{"x":16,"y":130,"w":147,"h":210,"r":14,"fs":14,"gap":12,"text":"封面卡"},
+    "home.card2":{"x":179,"y":130,"w":147,"h":210,"r":14,"fs":14,"gap":12,"text":"封面卡"},
+    "shelf.title":{"x":16,"y":18,"w":200,"h":34,"r":8,"fs":22,"gap":0,"text":"我的书架"},
+    "shelf.grid":{"x":16,"y":66,"w":328,"h":420,"r":16,"fs":14,"gap":12,"text":"书架网格"},
+    "settings.title":{"x":16,"y":18,"w":200,"h":34,"r":8,"fs":22,"gap":0,"text":"设置"},
+    "settings.item":{"x":16,"y":66,"w":328,"h":56,"r":12,"fs":15,"gap":8,"text":"下载与更新"},
+    "settings.item2":{"x":16,"y":134,"w":328,"h":56,"r":12,"fs":15,"gap":8,"text":"外观主题"}
+  };
+  var state=JSON.parse(JSON.stringify(DEFAULTS));
+  var curPage="home", sel=null, drag=null;
+  var phone=document.getElementById("phone");
+  var pages={};
+  document.querySelectorAll(".page").forEach(function(p){pages[p.getAttribute("data-page")]=p;});
+  function cls(k){return k.indexOf("title")>=0?"title":k.indexOf("search")>=0?"search":k.indexOf("card")>=0||k.indexOf("grid")>=0||k.indexOf("item")>=0?"card":"";}
+  function render(){
+    Object.keys(pages).forEach(function(pg){
+      var box=pages[pg]; box.innerHTML="";
+      Object.keys(state).forEach(function(k){
+        if(k.charAt(0)==="_"||k.indexOf(pg+".")!==0)return;
+        var v=state[k], d=document.createElement("div");
+        d.className="el "+cls(k)+(sel===k?" sel":""); d.dataset.k=k;
+        d.style.left=v.x+"px"; d.style.top=v.y+"px"; d.style.width=v.w+"px"; d.style.height=v.h+"px";
+        d.style.borderRadius=v.r+"px"; d.style.fontSize=v.fs+"px"; d.textContent=v.text||k.split(".")[1];
+        var tag=document.createElement("span"); tag.className="tag"; tag.textContent=k.split(".")[1]; d.appendChild(tag);
+        box.appendChild(d);
+      });
+      var nav=document.createElement("div"); nav.className="nav"; nav.textContent="首页 · 书架 · 设置";
+      nav.style.display=state._collapse.nav?"flex":"none";
+      var p=state._collapse.progress; nav.style.transform="translateY("+p+"%)";
+      box.appendChild(nav);
     });
+    var ls=document.getElementById("seList"); ls.innerHTML="";
+    Object.keys(state).forEach(function(k){
+      if(k.charAt(0)==="_"||k.indexOf(curPage+".")!==0)return;
+      var b=document.createElement("button"); b.textContent=k.split(".")[1]; b.dataset.k=k;
+      if(sel===k)b.className="on"; ls.appendChild(b);
+    });
+    syncPanel();
   }
-  if (key === 'settings.group') {
-    el.style.marginBottom = (p.gap != null ? p.gap : 12) + 'px';
+  function syncPanel(){
+    var has=!!sel;
+    document.querySelectorAll(".row input[data-k]").forEach(function(i){ i.disabled=!has; i.value=has?state[sel][i.dataset.k]:""; });
   }
-}
-function applyAll(){
-  Object.keys(SCHEMA).forEach(k => {
-    document.querySelectorAll(`[data-key="${k}"]`).forEach(el => apply(k, el));
+  function select(k){ sel=k; render(); }
+  document.getElementById("seList").addEventListener("click",function(e){
+    if(e.target.dataset.k)select(e.target.dataset.k);
   });
-}
-
-/* ── 静态收放模拟：搜索区高度收起 + 底部导航下移（对应 App 里的同一个 collapse 进度） ── */
-const CSTORE = 'jm_lite_collapse_v1';
-let collapseP = 0;
-let collapseSearch = true;
-let collapseNav = true;
-try {
-  const c = JSON.parse(localStorage.getItem(CSTORE) || 'null');
-  if (c) {
-    collapseP = Number(c.p) || 0;
-    collapseSearch = c.search !== false;
-    collapseNav = c.nav !== false;
+  document.addEventListener("pointermove",function(e){
+    if(!drag)return;
+    var v=state[sel];
+    v.x=Math.round(drag.x0+(e.clientX-drag.px)); v.y=Math.round(drag.y0+(e.clientY-drag.py));
+    render();
+  });
+  document.addEventListener("pointerup",function(){drag=null;});
+  phone.addEventListener("pointerdown",function(e){
+    var el=e.target.closest(".el"); if(!el)return;
+    select(el.dataset.k);
+    var v=state[sel]; drag={px:e.clientX,py:e.clientY,x0:v.x,y0:v.y};
+    e.preventDefault();
+  });
+  document.addEventListener("keydown",function(e){
+    if(!sel||["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].indexOf(e.key)<0)return;
+    var d=e.shiftKey?10:1, v=state[sel];
+    if(e.key==="ArrowLeft")v.x-=d; if(e.key==="ArrowRight")v.x+=d;
+    if(e.key==="ArrowUp")v.y-=d; if(e.key==="ArrowDown")v.y+=d;
+    render(); e.preventDefault();
+  });
+  document.querySelectorAll(".row input[data-k]").forEach(function(i){
+    i.addEventListener("input",function(){ if(sel&&i.value!=="")state[sel][i.dataset.k]=Number(i.value); render(); });
+  });
+  document.querySelectorAll(".tab").forEach(function(t){
+    t.addEventListener("click",function(){
+      curPage=t.dataset.page;
+      document.querySelectorAll(".tab").forEach(function(x){x.setAttribute("aria-selected",x===t?"true":"false");});
+      Object.keys(pages).forEach(function(k){pages[k].setAttribute("data-active",k===curPage?"1":"0");});
+      sel=null; render();
+    });
+  });
+  document.getElementById("themeBtn").addEventListener("click",function(){
+    var b=document.body, next=b.getAttribute("data-theme")==="ink"?"":"ink";
+    b.setAttribute("data-theme",next); this.textContent=next?"冷白":"墨夜";
+  });
+  var prog=document.getElementById("prog");
+  function applyCollapse(){
+    var p=Number(prog.value);
+    state._collapse.progress=p;
+    document.getElementById("progVal").textContent=p+"%";
+    var s=document.getElementById("showSearch").checked;
+    state._collapse.search=s;
+    document.querySelectorAll('[data-k$=".search"]').forEach(function(el){el.style.display=s?"flex":"none";});
+    state._collapse.nav=document.getElementById("showNav").checked;
+    render();
   }
-} catch(e) {}
-function saveCollapse(){
-  localStorage.setItem(CSTORE, JSON.stringify({ p: collapseP, search: collapseSearch, nav: collapseNav }));
-}
-function applyCollapse(){
-  const p = Math.min(100, Math.max(0, collapseP)) / 100;
-
-  const head = document.getElementById('homeHead');
-  if (head) {
-    // 先还原成 auto 量真实高度，再按进度压扁；这样调整标题/搜索栏尺寸后也能算对。
-    head.style.height = 'auto';
-    const base = head.offsetHeight;
-    head.style.height = collapseSearch ? Math.max(0, Math.round(base * (1 - p))) + 'px' : 'auto';
-    head.style.opacity = (collapseSearch && p > 0.985) ? '0' : '1';
-  }
-
-  document.querySelectorAll('.nav-wrap').forEach(w => {
-    const nav = w.querySelector('.nav');
-    const h = nav ? nav.offsetHeight : 62;
-    w.style.transform = collapseNav ? `translateY(${Math.round(h * p)}px)` : 'none';
-    w.style.opacity = (collapseNav && p > 0.985) ? '0' : '1';
+  prog.addEventListener("input",applyCollapse);
+  document.getElementById("showSearch").addEventListener("change",applyCollapse);
+  document.getElementById("showNav").addEventListener("change",applyCollapse);
+  document.getElementById("exportBtn").addEventListener("click",function(){
+    document.getElementById("jsonBox").value=JSON.stringify(state,null,2);
+    this.textContent="已导出";
+    var self=this; setTimeout(function(){self.textContent="导出 JSON";},1200);
   });
-
-  const prog = document.getElementById('prog');
-  if (prog) prog.value = collapseP;
-  const pv = document.getElementById('progv');
-  if (pv) pv.textContent = collapseP + '%';
-  const cs = document.getElementById('ckSearch');
-  if (cs) cs.checked = collapseSearch;
-  const cn = document.getElementById('ckNav');
-  if (cn) cn.checked = collapseNav;
-}
-
-/* 元素列表 */
-function renderList(){
-  const list = document.getElementById('elist');
-  list.innerHTML = '';
-  Object.entries(SCHEMA).forEach(([k, meta]) => {
-    const b = document.createElement('button');
-    b.textContent = meta.label;
-    b.dataset.key = k;
-    b.onclick = () => select(k);
-    if (selected === k) b.classList.add('on');
-    list.appendChild(b);
+  document.getElementById("importBtn").addEventListener("click",function(){
+    try{ var o=JSON.parse(document.getElementById("jsonBox").value); state=o; sel=null; render(); this.textContent="已导入"; }
+    catch(err){ this.textContent="JSON 错误"; }
+    var self=this; setTimeout(function(){self.textContent="导入";},1200);
   });
-}
-
-/* 属性面板 */
-function renderProps(){
-  const box = document.getElementById('props');
-  if (!selected) {
-    box.innerHTML = '<div class="empty">还没有选中元素。<br>在左边手机里点一下任意元素。</div>';
-    return;
-  }
-  const meta = SCHEMA[selected]; const p = get(selected);
-  box.innerHTML = `<div style="font-size:12px;font-weight:600;margin-bottom:12px">${meta.label}</div>`;
-  meta.props.forEach(name => {
-    const m = META[name];
-    const wrap = document.createElement('div'); wrap.className = 'prop';
-    wrap.innerHTML = `<label>${m.label}<b id="v_${name}">${p[name] ?? 0}${m.unit}</b></label>
-      <div class="line"><input type="range" id="r_${name}" min="${m.min}" max="${m.max}" step="${m.step}" value="${p[name] ?? 0}">
-      <input type="number" id="n_${name}" min="${m.min}" max="${m.max}" step="${m.step}" value="${p[name] ?? 0}"></div>`;
-    box.appendChild(wrap);
-    const range = wrap.querySelector(`#r_${name}`);
-    const num = wrap.querySelector(`#n_${name}`);
-    const set = v => {
-      p[name] = Number(v);
-      document.getElementById(`v_${name}`).textContent = p[name] + m.unit;
-      range.value = p[name]; num.value = p[name];
-      document.querySelectorAll(`[data-key="${selected}"]`).forEach(el => apply(selected, el));
-      applyCollapse();
-      save();
-    };
-    range.oninput = e => set(e.target.value);
-    num.oninput = e => set(e.target.value);
+  document.getElementById("resetBtn").addEventListener("click",function(){
+    state=JSON.parse(JSON.stringify(DEFAULTS)); sel=null; prog.value=0;
+    document.getElementById("showSearch").checked=true; document.getElementById("showNav").checked=true;
+    render();
   });
-}
-
-function select(key){
-  selected = key;
-  document.querySelectorAll('[data-key]').forEach(el => el.classList.toggle('sel', el.dataset.key === key));
-  renderList(); renderProps();
-}
-
-/* 点击 / 拖动 */
-document.querySelectorAll('[data-key]').forEach(el => {
-  el.addEventListener('pointerdown', ev => {
-    ev.stopPropagation();
-    const key = el.dataset.key;
-    select(key);
-    const p = get(key);
-    const startX = ev.clientX, startY = ev.clientY;
-    const ox = p.x || 0, oy = p.y || 0;
-    el.classList.add('dragging');
-    el.setPointerCapture(ev.pointerId);
-    const move = e => {
-      p.x = Math.round(ox + (e.clientX - startX));
-      p.y = Math.round(oy + (e.clientY - startY));
-      el.style.transform = `translate(${p.x}px, ${p.y}px)`;
-      const px = document.getElementById('r_x'), py = document.getElementById('r_y');
-      if (px) px.value = p.x; if (py) py.value = p.y;
-      const vx = document.getElementById('v_x'), vy = document.getElementById('v_y');
-      if (vx) vx.textContent = p.x + 'px'; if (vy) vy.textContent = p.y + 'px';
-      const nx = document.getElementById('n_x'), ny = document.getElementById('n_y');
-      if (nx) nx.value = p.x; if (ny) ny.value = p.y;
-    };
-    const up = e => {
-      el.classList.remove('dragging');
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-      save();
-      applyAll();   // 同一个 key 的其它元素（如其它卡片）一起同步
-      applyCollapse();
-    };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-  });
-});
-
-/* 方向键微调 */
-window.addEventListener('keydown', e => {
-  if (!selected) return;
-  if (['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;
-  const step = e.shiftKey ? 10 : 1;
-  const p = get(selected);
-  if (e.key === 'ArrowLeft') p.x -= step;
-  else if (e.key === 'ArrowRight') p.x += step;
-  else if (e.key === 'ArrowUp') p.y -= step;
-  else if (e.key === 'ArrowDown') p.y += step;
-  else return;
-  e.preventDefault();
-  document.querySelectorAll(`[data-key="${selected}"]`).forEach(el => apply(selected, el));
-  save(); renderProps();
-});
-
-/* 页面切换 */
-document.querySelectorAll('.tabs button').forEach(b => {
-  b.onclick = () => {
-    document.querySelectorAll('.tabs button').forEach(x => x.classList.remove('on'));
-    b.classList.add('on');
-    const page = b.dataset.page;
-    document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.dataset.page === page));
-    selected = null;
-    document.querySelectorAll('[data-key]').forEach(el => el.classList.remove('sel'));
-    renderList(); renderProps(); applyCollapse();
-  };
-});
-
-/* 导出 / 重置 */
-document.getElementById('btnExport').onclick = () => {
-  const out = {
-    _collapse: { progress: collapseP, search: collapseSearch, nav: collapseNav }
-  };
-  Object.keys(SCHEMA).forEach(k => out[k] = get(k));
-  document.getElementById('ta').value = JSON.stringify(out, null, 2);
-  document.getElementById('modal').classList.add('on');
-};
-document.getElementById('btnClose').onclick = () => document.getElementById('modal').classList.remove('on');
-document.getElementById('btnCopy').onclick = async () => {
-  const ta = document.getElementById('ta');
-  try { await navigator.clipboard.writeText(ta.value); document.getElementById('btnCopy').textContent = '已复制'; setTimeout(()=>document.getElementById('btnCopy').textContent='复制', 1200); }
-  catch(e){ ta.select(); document.execCommand('copy'); }
-};
-document.getElementById('btnDownload').onclick = () => {
-  const blob = new Blob([document.getElementById('ta').value], {type:'application/json'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'jm-lite-ui-tokens.json'; a.click();
-  URL.revokeObjectURL(a.href);
-};
-document.getElementById('btnResetSel').onclick = () => {
-  if (!selected) return;
-  state[selected] = defaultsFor(selected); save(); applyAll(); renderProps();
-};
-document.getElementById('btnResetAll').onclick = () => {
-  if (!confirm('清空所有调整并恢复默认？')) return;
-  Object.keys(state).forEach(k => delete state[k]);
-  localStorage.removeItem(STORE_KEY); applyAll(); renderProps();
-};
-
-/* 收放控件 */
-document.getElementById('prog').oninput = e => { collapseP = Number(e.target.value); applyCollapse(); saveCollapse(); };
-document.getElementById('stExpand').onclick = () => { collapseP = 0; applyCollapse(); saveCollapse(); };
-document.getElementById('stCollapse').onclick = () => { collapseP = 100; applyCollapse(); saveCollapse(); };
-document.getElementById('ckSearch').onchange = e => { collapseSearch = e.target.checked; applyCollapse(); saveCollapse(); };
-document.getElementById('ckNav').onchange = e => { collapseNav = e.target.checked; applyCollapse(); saveCollapse(); };
-
-/* 启动 */
-applyAll();
-applyCollapse();
-renderList();
-renderProps();
+  window.__uiTuner={getState:function(){return state;},setState:function(o){state=o;render();}};
+  render();
+})();
 </script>
 </body>
 </html>

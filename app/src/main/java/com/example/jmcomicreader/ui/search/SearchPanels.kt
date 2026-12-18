@@ -16,6 +16,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -149,9 +151,9 @@ internal fun SearchSkeleton(topPadding: Dp) {
                         )
                         Box(
                             Modifier
-                                .padding(top = 6.dp)
+                                .padding(top = 8.dp)
                                 .fillMaxWidth(0.5f)
-                                .height(11.dp)
+                                .height(12.dp)
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(cs.surfaceVariant.copy(alpha = alpha))
                         )
@@ -162,11 +164,17 @@ internal fun SearchSkeleton(topPadding: Dp) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun SearchHistoryPanel(
     terms: List<String>,
     onPick: (String) -> Unit,
+    // v2.5.6：历史软删除还原区（hiddenTerms 为空 = 不显示该区）
+    hiddenTerms: List<String> = emptyList(),
+    onHide: ((String) -> Unit)? = null,
+    onRestore: ((String) -> Unit)? = null,
+    onPurge: (() -> Unit)? = null,
+    onClear: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     blurSource: androidx.compose.ui.graphics.layer.GraphicsLayer? = null,
     topOffset: androidx.compose.ui.unit.Dp = 8.dp,
@@ -191,11 +199,25 @@ internal fun SearchHistoryPanel(
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Text(
-            "搜索历史",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "搜索历史",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (onClear != null) {
+                Text(
+                    "清空",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clickable { onClear() },
+                )
+            }
+        }
         if (terms.isEmpty()) {
             Text(
                 "暂无搜索历史",
@@ -210,8 +232,50 @@ internal fun SearchHistoryPanel(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 terms.forEach { term ->
-                    JmChip(term, selected = false) { onPick(term) }
+                    // v2.5.6：长按 chip = 软删除该历史词（可在下方「已隐藏」区还原）
+                    Box(Modifier.combinedClickable(
+                        onClick = { onPick(term) },
+                        onLongClick = { onHide?.invoke(term) },
+                    )) {
+                        JmChip(term, selected = false, onClick = {})
+                    }
                 }
+            }
+        }
+        // v2.5.6：已隐藏历史还原区（hiddenTerms 非空才显示）
+        if (hiddenTerms.isNotEmpty()) {
+            Text(
+                "已隐藏 ${hiddenTerms.size} 条",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                hiddenTerms.forEach { hidden ->
+                    Text(
+                        hidden,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onRestore?.invoke(hidden) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            if (onPurge != null) {
+                Text(
+                    "彻底清空隐藏记录",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .clickable { onPurge() },
+                )
             }
         }
     }

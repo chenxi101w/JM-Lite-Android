@@ -1,11 +1,11 @@
-﻿# v2.0.8 发布预览图渲染（WPF 离屏渲染，输出 PNG）
+# v2.0.8 发布预览图渲染（WPF 离屏渲染，输出 PNG）
 # 用法：powershell -STA -File tools\preview\render-v2.0.8.ps1
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
 Add-Type -AssemblyName WindowsBase
 
-$out = 'D:\code\02-游戏漫画\Android-JM-Lite\docs\preview\v2.0.8-preview.png'
+$out = 'E:\1-项目\2-游戏娱乐\Android-JM-Lite\docs\preview\v2.0.8-preview.png'
 New-Item -ItemType Directory -Force -Path (Split-Path $out) | Out-Null
 
 $W = 1600; $H = 900

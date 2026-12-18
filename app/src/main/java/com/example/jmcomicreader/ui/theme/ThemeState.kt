@@ -36,11 +36,11 @@ object ThemeState {
  * 设置页可切换；长按导航栏任意 Tab 也会循环切换并持久化。
  */
 object NavStyleState {
-    /** aurora 极光彩玻（默认）/ frost 冷白玻璃 / neon 霓虹玻璃 / mono 极简玻璃。 */
+    /** aurora 纸墨单色（默认，沿用存储键）/ frost 冷白玻璃 / neon 霓虹玻璃 / mono 极简玻璃。 */
     var style by mutableStateOf("aurora")
 
     val options = listOf(
-        "aurora" to "极光彩玻",
+        "aurora" to "纸墨单色",
         "frost" to "冷白玻璃",
         "neon" to "霓虹玻璃",
         "mono" to "极简玻璃"

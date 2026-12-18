@@ -3,6 +3,7 @@
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
+import android.widget.Toast
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
@@ -21,6 +22,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowInsetsControllerCompat
@@ -38,12 +40,33 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.example.jmreader.ui.theme.JmShape
 
 class MainActivity : ComponentActivity() {
     /** 通知点击起始路由（""=落地默认页，v6.1.0 起为书架；"library"=书架）。字段级状态，onNewIntent 可更新。 */
     private var navRoute by mutableStateOf("")
+
+    /** JM-12：窗口重新获得焦点时读一次剪贴板；不注册后台监听。 */
+    private var clipboardCoordinator: com.example.jmreader.util.ClipboardJmCoordinator? = null
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        clipboardCoordinator?.onWindowFocusChanged(hasFocus)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -103,6 +126,16 @@ class MainActivity : ComponentActivity() {
                 DisposableEffect(dark, dynColor, style) { syncWindow(dark); onDispose { } }
                 val repo = (application as JmComicApplication).repository
                 val factory = remember { JmViewModelFactory(repo, applicationContext) }
+                val clipboard = (application as JmComicApplication).clipboardCoordinator
+                DisposableEffect(clipboard) {
+                    clipboardCoordinator = clipboard
+                    // 冷启动时首次 onWindowFocusChanged 可能早于 Compose 装配，补一次；
+                    // coordinator 内部有并发闸与时间戳/哈希去重，不会重复弹窗。
+                    if (hasWindowFocus()) clipboard.onWindowFocusChanged(true)
+                    onDispose {
+                        if (clipboardCoordinator === clipboard) clipboardCoordinator = null
+                    }
+                }
                 // v1.2.7：移除了启动时的通知权限请求。
                 // 本 App 没有任何通知实现（全工程搜不到 NotificationManager/NotificationCompat），
                 // 之前却在每次冷启动都弹一次「是否允许通知」——纯粹骚扰，且用户会疑惑为什么要这权限。
@@ -130,6 +163,8 @@ class MainActivity : ComponentActivity() {
                     ) {
                         JmSplash(onFinished = { splashDone = true })
                     }
+                    // 等开屏动画结束再显示剪贴板确认，避免弹窗被开屏层盖住或一闪而过。
+                    if (splashDone) ClipboardDownloadHost(coordinator = clipboard)
                 }
             }
         }
@@ -209,5 +244,75 @@ class MainActivity : ComponentActivity() {
         val h = (parts.getOrNull(0) ?: 0).coerceIn(0, 23)
         val m = (parts.getOrNull(1) ?: 0).coerceIn(0, 59)
         return h to m
+    }
+}
+
+/** 全局剪贴板确认与结果提示：覆盖在当前页面之上，不依赖某个 ViewModel 的生命周期。 */
+@androidx.compose.runtime.Composable
+private fun ClipboardDownloadHost(coordinator: com.example.jmreader.util.ClipboardJmCoordinator) {
+    val context = LocalContext.current
+    val prompt by coordinator.prompt.collectAsState()
+    val message by coordinator.messages.collectAsState()
+
+    LaunchedEffect(message) {
+        message?.let {
+            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            coordinator.consumeMessage()
+        }
+    }
+
+    prompt?.let { request ->
+        var selected by androidx.compose.runtime.remember(request) {
+            mutableStateOf(request.ids.toSet())
+        }
+        AlertDialog(
+            onDismissRequest = coordinator::dismissPrompt,
+            shape = JmShape.categoryCard,
+            confirmButton = {
+                TextButton(
+                    onClick = { coordinator.confirm(selected.toList()) },
+                    enabled = selected.isNotEmpty()
+                ) { Text("下载") }
+            },
+            dismissButton = {
+                TextButton(onClick = coordinator::dismissPrompt) { Text("取消") }
+            },
+            title = {
+                Text(if (request.ids.size > 1) "选择要下载的编号" else "下载这个 JM 号？")
+            },
+            text = {
+                Column {
+                    Text(
+                        if (request.explicit) "从剪贴板识别到 JM 编号"
+                        else "从剪贴板中的数字识别，请确认后再下载"
+                    )
+                    if (request.truncated) {
+                        Text(
+                            "候选较多，仅展示前 5 个",
+                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    request.ids.forEach { id ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selected = if (id in selected) selected - id else selected + id
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = id in selected,
+                                onCheckedChange = {
+                                    selected = if (it) selected + id else selected - id
+                                }
+                            )
+                            Text("JM$id", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+            }
+        )
     }
 }

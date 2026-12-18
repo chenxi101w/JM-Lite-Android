@@ -1,0 +1,38 @@
+{
+  "$schema": "ui-probe.config（字段见 ui-probe.mjs 头注释）",
+  "file": "index.html",
+  "report": "ui-probe-report.json",
+  "orients": ["landscape", "portrait"],
+  "themes": ["clear", "night"],
+  "tokensSentinel": "@@TOKENS_END@@",
+  "scrollers": ["#main"],
+  "global": {
+    "mainSel": "#main",
+    "dockSel": ".dockbar",
+    "navOnSel": ".nav-item.is-on",
+    "hitSel": "button,[data-act],a,input,select",
+    "deviceSel": "#device",
+    "orientSwitch": { "onDevice": "data-orient" },
+    "themeSwitch": { "attr": "data-theme" },
+    "minHit": 40,
+    "scrollTolerance": 1
+  },
+  "pages": [
+    {
+      "id": "downloads",
+      "keyNodes": [
+        ".summary-card .stat-cell",
+        ".filter-row .chip",
+        ".download-card",
+        ".download-card .dl-actions",
+        ".dockbar .dock-btn"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "filter-and-pause",
+      "script": "const all=document.querySelectorAll('.download-card').length;const chip=document.querySelector('.chip[data-filter=\"downloading\"]');if(!chip)return {ok:false,detail:'缺少下载中筛选 chip'};chip.click();const filtered=document.querySelectorAll('.download-card').length;if(!(filtered>0&&filtered<all))return {ok:false,detail:'筛选后卡片数未变化 '+all+'->'+filtered};const card=document.querySelector('.download-card');const pause=card&&card.querySelector('[data-act=\"pause\"]');if(!pause)return {ok:false,detail:'卡片缺少暂停按钮'};pause.click();const badge=card.querySelector('.badge-text');const txt=badge?badge.textContent.trim():'';if(txt!=='已暂停')return {ok:false,detail:'暂停后徽章文字错误: '+txt};return {ok:true,detail:'筛选 '+all+'->'+filtered+' 张卡，点暂停后徽章=已暂停'};"
+    }
+  ]
+}

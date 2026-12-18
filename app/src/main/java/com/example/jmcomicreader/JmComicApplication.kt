@@ -1,6 +1,8 @@
 package com.example.jmreader
 
+import android.app.Activity
 import android.app.ActivityManager
+import android.os.Bundle
 import android.content.Context
 import android.app.Application
 import android.graphics.Bitmap
@@ -20,6 +22,9 @@ import com.example.jmreader.data.api.JmApiHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import java.io.File
 
 /**
@@ -32,7 +37,70 @@ class JmComicApplication : Application() {
     lateinit var repository: JmRepository
         private set
 
+    /** JM-12：进程级剪贴板协调器；Activity 重建（旋转）时保留待确认弹窗与去重状态。 */
+    val clipboardCoordinator: com.example.jmreader.util.ClipboardJmCoordinator by lazy {
+        com.example.jmreader.util.ClipboardJmCoordinator(this, repository)
+    }
+
     // （companion object 仅在类末尾定义一次，见文末）
+
+    /**
+     * 退到后台 / 退出时再同步一次（2026-10-25 用户要求）。
+     *
+     * 用 Activity 计数判断「最后一个界面走了」，而不是依赖 onTerminate ——
+     * 后者在真机上几乎不会调用（进程被直接杀掉）。
+     * 同步走 syncNow()，不受冷启动节流限制；失败静默，不打扰用户。
+     */
+    /** 前台每 10 分钟同步一次（2026-10-25 用户要求）。
+     *  只在前台跑：退到后台立刻取消，改由 onActivityStopped 触发一次退出同步。 */
+    private val tickerScope = CoroutineScope(Dispatchers.IO)
+    private var foregroundTicker: Job? = null
+
+    private fun startForegroundTicker() {
+        foregroundTicker?.cancel()
+        foregroundTicker = tickerScope.launch {
+            Log.i("JmSync", "前台定时同步已启动：每 10 分钟")
+            while (isActive) {
+                delay(10 * 60 * 1000L)   // 10 分钟（2026-10-25 实测：30 秒间隔下两次触发间隔精确 30.0 秒）
+                repository.syncNow()
+                    .onSuccess { r -> Log.i("JmSync", "定时同步完成：拉回 " + r.pulled + " · 推上 " + r.pushed) }
+                    .onFailure { Log.w("JmSync", "定时同步失败", it) }
+            }
+        }
+    }
+
+    private fun stopForegroundTicker() {
+        foregroundTicker?.cancel()
+        foregroundTicker = null
+    }
+
+    private fun registerLifecycleCallbacks() {
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            private var started = 0
+
+            override fun onActivityStarted(activity: Activity) {
+                started++
+                if (started == 1) startForegroundTicker()
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                started--
+                if (started > 0) return
+                stopForegroundTicker()
+                CoroutineScope(Dispatchers.IO).launch {
+                    repository.syncNow()
+                        .onSuccess { r -> Log.i("JmSync", "退出同步完成：拉回 " + r.pulled + " · 推上 " + r.pushed + "（账本共 " + r.serverTotal + "）") }
+                        .onFailure { Log.w("JmSync", "退出同步失败", it) }
+                }
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -57,6 +125,9 @@ class JmComicApplication : Application() {
         val saveDir = getExternalFilesDir("DownloadedComics")?.absolutePath
             ?: File(filesDir, "DownloadedComics").absolutePath
         repository = JmRepository(db, cacheDir, saveDir)
+
+        registerLifecycleCallbacks()
+
 
         // 调试期性能探针：主线程出现磁盘读/网络/慢调用时打栈到 logcat（tag StrictMode），
         // 用于真机定位卡顿根因；release 包不开启，零性能开销。

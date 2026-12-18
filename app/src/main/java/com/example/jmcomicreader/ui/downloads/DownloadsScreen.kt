@@ -1,28 +1,53 @@
-﻿package com.example.jmreader.ui.downloads
+package com.example.jmreader.ui.downloads
 
 import android.widget.Toast
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -36,208 +61,360 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import androidx.compose.runtime.collectAsState
 import com.example.jmreader.data.local.Download
-import com.example.jmreader.data.repository.DownloadProgress
 import com.example.jmreader.ui.JmViewModelFactory
 import com.example.jmreader.ui.MainScaffold
+import com.example.jmreader.ui.RemoteDecodedImage
 import com.example.jmreader.ui.Routes
 import com.example.jmreader.ui.components.BackToTopButton
 import com.example.jmreader.ui.components.EmptyState
-import com.example.jmreader.ui.theme.jmEnter
+import com.example.jmreader.ui.components.JmChip
+import com.example.jmreader.ui.components.JmDownloadIcons
 import com.example.jmreader.ui.theme.JmSpace
+import com.example.jmreader.ui.theme.jmEnter
 import com.example.jmreader.ui.topLevelRouteOf
+import com.example.jmreader.util.formatBytes
 import com.example.jmreader.util.formatSpeed
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.semantics.Role
+import com.example.jmreader.ui.theme.JmShape
+
 
 @Composable
 fun DownloadsScreen(nav: NavController, factory: JmViewModelFactory) {
     val vm: DownloadsViewModel = viewModel(factory = factory)
     val rows by vm.rows.collectAsState()
-    // progresses（整张进度 Map）**不在此处 collect**：下载中每 500ms 推一次新 Map，
-    // 顶层订阅会让整页（含 MainScaffold 与所有卡片）每 500ms 重组。
-    // v14 起每张 DownloadCard 通过 vm.progressFor(bookId) 只订阅自己那一条。
+    val ctx = LocalContext.current
 
-    // v1.8.1：算出每本在「下载队列」里的位置（按入队时间）。
-    // 之前所有等待中的书都只显示「排队中…」，7 本一起排队时看着像"全卡住了"。
     val queueOrder = remember(rows) {
-        rows.filter { it.download.status == "DOWNLOADING" || it.download.status == "QUEUED" }
+        rows.filter {
+            it.download.status == "DOWNLOADING" ||
+                it.download.status == "QUEUED"
+        }
             .sortedBy { it.download.createdAt }
-            .mapIndexed { i, r -> r.download.bookId to (i + 1) }
+            .mapIndexed { index, row ->
+                row.download.bookId to (index + 1)
+            }
             .toMap()
     }
 
-    // v7.3.1：JM 号直达下载 / 重新下载失败 → Toast 提示原因（此前静默失败，用户以为没反应）
     val downloadError by vm.downloadError.collectAsState()
-    val ctx = LocalContext.current
     LaunchedEffect(downloadError) {
-        downloadError?.let { msg ->
-            Toast.makeText(ctx, "下载失败：$msg", Toast.LENGTH_LONG).show()
+        downloadError?.let { message ->
+            Toast.makeText(
+                ctx,
+                "下载失败：" + message,
+                Toast.LENGTH_LONG
+            ).show()
             vm.consumeDownloadError()
         }
     }
 
-    // 待确认「取消并删除」的目标 bookId（null 表示无弹窗）
+    var filter by rememberSaveable { mutableStateOf(DownloadFilter.ALL) }
+
+    val countAll = rows.size
+    val countActive = rows.count { it.download.isActiveState() }
+    val countDone = rows.count { it.download.status == "DONE" }
+    val countFailed = rows.count { it.download.status == "FAILED" }
+
+    val shown = remember(rows, filter) {
+        rows.filter { row ->
+            when (filter) {
+                DownloadFilter.ALL -> true
+                DownloadFilter.ACTIVE -> row.download.isActiveState()
+                DownloadFilter.DONE -> row.download.status == "DONE"
+                DownloadFilter.FAILED -> row.download.status == "FAILED"
+            }
+        }
+    }
+
+    val anyDownloading = rows.any { it.download.status == "DOWNLOADING" }
+    val anyResumable = rows.any {
+        it.download.status == "FAILED" ||
+            it.download.status == DownloadsViewModel.STATUS_PAUSED
+    }
+
     var pendingDelete by remember { mutableStateOf<Int?>(null) }
-    // 待确认「清空历史记录」
+    var pendingDeleteRecord by remember { mutableStateOf<Int?>(null) }
+    var pendingClearDone by remember { mutableStateOf(false) }
     var pendingClearAll by remember { mutableStateOf(false) }
-    // JM 号直达下载输入弹窗
     var showJmDialog by remember { mutableStateOf(false) }
+    var showTopMenu by remember { mutableStateOf(false) }
 
     MainScaffold(
         currentRoute = topLevelRouteOf(Routes.DOWNLOADS),
         nav = nav,
-        // v6.0.23：此前本页没有开 TopAppBar（showTopBar 默认 false），
-        // 于是 topBarActions 里的「JM号下载」按钮**根本不会渲染** —— 这是 JM 号下载
-        // 找不到的真正原因（不只是图标隐晦）。同 LibraryScreen v6.0.11 踩过的坑。
         showTopBar = true,
-        topBarTitle = { Text("下载管理") },
-        // 默认 FAB 的 onClick 是 nav.navigate(Routes.DOWNLOADS)，在本页点它会把下载页
-        // 再压一层进返回栈（自己叠自己），故置空。
+        topBarTitle = { Text("下载") },
         fab = {},
         topBarActions = {
-            // 4.1.0 起 JM 号直达入口在下载页（搜索页已不再承担）。
-            // 原为纯「+」号图标按钮，无任何文字，过于隐晦 —— 用户找不到会以为功能被删了，
-            // 故改为带文字的填充按钮，与右侧「清空历史」区分开。
-            FilledTonalButton(
-                onClick = { showJmDialog = true },
-                contentPadding = PaddingValues(horizontal = 12.dp)   // D8：10→12
-            ) {
-                Icon(
-                    Icons.Filled.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-                Text("JM号下载", style = MaterialTheme.typography.labelLarge)
+            IconButton(onClick = { showJmDialog = true }) {
+                Icon(Icons.Filled.Add, contentDescription = "JM 号下载")
             }
             if (rows.isNotEmpty()) {
-                TextButton(onClick = { pendingClearAll = true }) {
-                    Text("清空历史")
+                Box {
+                    IconButton(onClick = { showTopMenu = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "批量操作")
+                    }
+                    DropdownMenu(
+                        expanded = showTopMenu,
+                        onDismissRequest = { showTopMenu = false }
+                    ) {
+                        if (anyDownloading) {
+                            DropdownMenuItem(
+                                text = { Text("全部暂停") },
+                                onClick = { showTopMenu = false; vm.pauseAll() }
+                            )
+                        }
+                        if (anyResumable) {
+                            DropdownMenuItem(
+                                text = { Text("全部继续") },
+                                onClick = { showTopMenu = false; vm.resumeAll() }
+                            )
+                        }
+                        if (countDone > 0) {
+                            DropdownMenuItem(
+                                text = { Text("清理已完成记录") },
+                                onClick = { showTopMenu = false; pendingClearDone = true }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("清空下载历史", color = MaterialTheme.colorScheme.error) },
+                            onClick = { showTopMenu = false; pendingClearAll = true }
+                        )
+                    }
                 }
             }
         }
     ) { padding ->
-        // 20261019 规范 §1.5④：外层不再加 16dp padding，边距归 LazyColumn contentPadding
-        // （h16 v8，滚动到边缘时卡片不被裁）；回顶按钮需要监听列表滚动。
         val listState = rememberLazyListState()
         val scope = rememberCoroutineScope()
-        val showBackTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+        val showBackTop by remember {
+            derivedStateOf { listState.firstVisibleItemIndex > 0 }
+        }
+
+        var entranceOn by remember { mutableStateOf(true) }
+        LaunchedEffect(Unit) {
+            delay(600)
+            entranceOn = false
+        }
+
         Column(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
         ) {
-            if (rows.isEmpty()) {
-                // 视觉规范 D9：空态换 EmptyState 组件承载（图标 CloudDownload 40dp），三页空态一个语言
-                EmptyState(
-                    icon = Icons.Filled.CloudDownload,
-                    title = "暂无下载任务",
-                    hint = "也可以在发现页找到漫画后下载",
-                    actionLabel = "用 JM 号下载",
-                    action = { showJmDialog = true }
+            if (rows.isNotEmpty()) {
+                FilterRow(
+                    filter = filter,
+                    counts = listOf(countAll, countActive, countDone, countFailed),
+                    onSelect = { filter = it }
                 )
+                ActiveSummaryBar(vm = vm)
             }
-            // 动效规范 §2.7④：下载列表条目进场（首拨 600ms 后关闭，追加不重播）
-            val entranceOn = remember(rows.firstOrNull()?.download?.bookId) { mutableStateOf(true) }
-            LaunchedEffect(rows.firstOrNull()?.download?.bookId) {
-                if (rows.isNotEmpty()) {
-                    delay(600)
-                    entranceOn.value = false
-                }
-            }
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    // 20261019 规范 §1.5④：contentPadding h16 v8 + spacedBy 8（对齐参考 DownloadScreen.kt:155-163）
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    itemsIndexed(
-                        rows,
-                        key = { _, r -> r.download.bookId },
-                        contentType = { _, _ -> "download" }
-                    ) { i, row ->
-                        Box(Modifier.jmEnter(i, entranceOn.value)) {
-                            DownloadCard(
-                                dl = row.download,
-                                title = row.title,
-                                vm = vm,
-                                onCancelDelete = { pendingDelete = row.download.bookId },
-                                onRedownload = { vm.redownload(row.download.bookId) },
-                                local = row.local,
-                                queuePos = queueOrder[row.download.bookId]
-                            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                when {
+                    rows.isEmpty() -> EmptyState(
+                        icon = JmDownloadIcons.Done,
+                        title = "还没有下载任务",
+                        hint = "在发现页找到喜欢的漫画，或直接用 JM 号下载",
+                        actionLabel = "用 JM 号下载",
+                        action = { showJmDialog = true }
+                    )
+
+                    shown.isEmpty() -> EmptyState(
+                        icon = JmDownloadIcons.Done,
+                        title = emptyTitleOf(filter),
+                        hint = "换个分段看看，任务并没有被删除",
+                        actionLabel = "查看全部",
+                        action = { filter = DownloadFilter.ALL }
+                    )
+
+                    else -> LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            horizontal = JmSpace.lg,
+                            vertical = JmSpace.md
+                        )
+                    ) {
+                        itemsIndexed(
+                            items = shown,
+                            key = { _, row -> row.download.bookId },
+                            contentType = { _, _ -> "download-row" }
+                        ) { index, row ->
+                            Box(Modifier.jmEnter(index, entranceOn)) {
+                                DownloadRow(
+                                    row = row,
+                                    vm = vm,
+                                    queuePos = queueOrder[row.download.bookId],
+                                    onPause = { vm.pause(row.download.bookId) },
+                                    onResume = { vm.resume(row.download.bookId) },
+                                    onDeleteContent = {
+                                        pendingDelete = row.download.bookId
+                                    },
+                                    onDeleteRecord = {
+                                        pendingDeleteRecord = row.download.bookId
+                                    },
+                                    onOpenDetail = {
+                                        nav.navigate(Routes.detail(row.download.bookId, row.local))
+                                    }
+                                )
+                            }
                         }
                     }
                 }
-                // 20261019 规范 §1.8：下载列表挂回顶按钮（右下 16dp）
-                BackToTopButton(
-                    visible = showBackTop,
-                    onClick = { scope.launch { listState.scrollToItem(0) } },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(16.dp)
-                )
+
+                if (shown.isNotEmpty()) {
+                    BackToTopButton(
+                        visible = showBackTop,
+                        onClick = {
+                            scope.launch { listState.scrollToItem(0) }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(JmSpace.lg)
+                    )
+                }
             }
         }
     }
 
-    // 确认弹窗：取消下载并删除本地内容
     pendingDelete?.let { bookId ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
+            shape = JmShape.categoryCard,
             confirmButton = {
-                TextButton(onClick = {
-                    vm.cancelAndDelete(bookId)
-                    pendingDelete = null
-                }) { Text("取消并删除") }
+                JmDialogButton(
+                    text = "取消并删除",
+                    onClick = {
+                        vm.cancelAndDelete(bookId)
+                        pendingDelete = null
+                    }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("保留") }
+                JmDialogButton(
+                    text = "保留",
+                    onClick = { pendingDelete = null }
+                )
             },
             title = { Text("取消并删除内容？") },
             text = {
                 Text(
                     "将停止该漫画的下载（若仍在进行）并从本机删除已下载的内容，" +
-                            "同时移除下载记录。此操作不可恢复。"
+                        "同时移除下载记录。此操作不可恢复。"
                 )
             }
         )
     }
 
+    pendingDeleteRecord?.let { bookId ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteRecord = null },
+            shape = JmShape.categoryCard,
+            confirmButton = {
+                JmDialogButton(
+                    text = "删除记录",
+                    onClick = {
+                        vm.deleteRecord(bookId)
+                        pendingDeleteRecord = null
+                    }
+                )
+            },
+            dismissButton = {
+                JmDialogButton(
+                    text = "取消",
+                    onClick = { pendingDeleteRecord = null }
+                )
+            },
+            title = { Text("删除这条下载记录？") },
+            text = {
+                Text("只从「下载管理」列表移除，已下载到本机的漫画仍可在书架离线阅读。")
+            }
+        )
+    }
 
-    // 确认弹窗：清空全部下载记录
+    if (pendingClearDone) {
+        AlertDialog(
+            onDismissRequest = { pendingClearDone = false },
+            shape = JmShape.categoryCard,
+            confirmButton = {
+                JmDialogButton(
+                    text = "清理",
+                    onClick = {
+                        vm.clearFinished()
+                        pendingClearDone = false
+                    }
+                )
+            },
+            dismissButton = {
+                JmDialogButton(
+                    text = "取消",
+                    onClick = { pendingClearDone = false }
+                )
+            },
+            title = { Text("清理已完成？") },
+            text = {
+                Text(
+                    "将移除 " + countDone +
+                        " 条已完成记录，已下载的内容与书架不受影响。"
+                )
+            }
+        )
+    }
+
     if (pendingClearAll) {
         AlertDialog(
             onDismissRequest = { pendingClearAll = false },
+            shape = JmShape.categoryCard,
             confirmButton = {
-                TextButton(onClick = {
-                    vm.clearAllRecords()
-                    pendingClearAll = false
-                }) { Text("清空") }
+                JmDialogButton(
+                    text = "清空",
+                    onClick = {
+                        vm.clearAllRecords()
+                        pendingClearAll = false
+                    }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { pendingClearAll = false }) { Text("取消") }
+                JmDialogButton(
+                    text = "取消",
+                    onClick = { pendingClearAll = false }
+                )
             },
             title = { Text("清空下载历史？") },
             text = {
@@ -246,47 +423,60 @@ fun DownloadsScreen(nav: NavController, factory: JmViewModelFactory) {
         )
     }
 
-    // JM 号直达下载：输入数字编号直接整本下载（4.1.0，替代原搜索里的 JM 号模式）
     if (showJmDialog) {
         var jm by remember { mutableStateOf("") }
-        // 原来输入为空/非法时点「下载」什么都不发生（弹窗不关也不提示），
-        // 用户会以为按钮坏了；改为显式报错。
         var invalid by remember { mutableStateOf(false) }
+
         AlertDialog(
             onDismissRequest = { showJmDialog = false },
+            shape = JmShape.categoryCard,
             confirmButton = {
-                TextButton(onClick = {
-                    val n = jm.trim().toIntOrNull()
-                    if (n != null && n > 0) {
-                        showJmDialog = false
-                        vm.redownload(n)   // downloadAlbum(albumId)，JM 号即 albumId
-                    } else {
-                        invalid = true
+                JmDialogButton(
+                    text = "下载",
+                    onClick = {
+                        val number = jm.trim().toIntOrNull()
+                        if (number != null && number > 0) {
+                            showJmDialog = false
+                            vm.startDownload(number) {
+                                Toast.makeText(ctx, "JM$number 已下载完成，已跳过", Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            invalid = true
+                        }
                     }
-                }) { Text("下载") }
+                )
             },
-            dismissButton = { TextButton(onClick = { showJmDialog = false }) { Text("取消") } },
+            dismissButton = {
+                JmDialogButton(
+                    text = "取消",
+                    onClick = { showJmDialog = false }
+                )
+            },
             title = { Text("JM 号下载") },
             text = {
                 Column {
                     OutlinedTextField(
                         value = jm,
                         onValueChange = {
-                            jm = it.filter { c -> c.isDigit() }
+                            jm = it.filter { character -> character.isDigit() }
                             invalid = false
                         },
                         label = { Text("输入 JM 数字编号") },
                         singleLine = true,
                         isError = invalid,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = JmShape.categoryCard,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
+
                     if (invalid) {
                         Text(
-                            "请输入有效的 JM 数字编号",
+                            text = "请输入有效的 JM 数字编号",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(top = 4.dp)
+                            modifier = Modifier.padding(top = JmSpace.xs)
                         )
                     }
                 }
@@ -296,168 +486,601 @@ fun DownloadsScreen(nav: NavController, factory: JmViewModelFactory) {
 }
 
 @Composable
-private fun DownloadCard(
-    dl: Download,
-    title: String,
-    vm: DownloadsViewModel,
-    onCancelDelete: () -> Unit,
-    onRedownload: () -> Unit,
-    local: Boolean = true,
-    /** v1.8.1：在下载队列里的位置（1 起）；null = 不在队列中。 */
-    queuePos: Int? = null,
+private fun JmDialogButton(
+    text: String,
+    onClick: () -> Unit
 ) {
-    // v14：只订阅本卡片这一条进度。原实现由页面顶层订阅整张 Map 后按 id 取值传进来，
-    // 任何一本的进度变化都会让整页重组；现在只有这本书的进度变化才会重绘本卡片。
-    // 注意用 .value 而非 by 委托：委托属性在下方 `if (progress != null)` 后无法 smart cast
-    val progress = remember(dl.bookId) { vm.progressFor(dl.bookId) }.collectAsState(initial = null).value
-    // ── v1.2.6：进度平滑动画 ────────────────────────────────────────
-    // 进度来自每 500ms 一次的轮询，直接赋值会让进度条"一格一格地跳"。
-    // 这里补间 550ms（线性缓动）—— 略长于轮询间隔，使相邻两次采样首尾相接，
-    // 视觉上成为连续推进，而不是阶梯式跳动。
-    val targetFraction = when {
-        dl.status == "DONE" -> 1f
-        progress != null && progress.total > 0 ->
-            (progress.done.toFloat() / progress.total).coerceIn(0f, 1f)
-        else -> 0f
-    }
-    val fraction by animateFloatAsState(
-        targetValue = targetFraction,
-        animationSpec = tween(durationMillis = 550, easing = LinearEasing),
-        label = "download-progress"
-    )
-
-    // 进度条配色随状态变化：下载中=主色 / 已完成=tertiary / 失败=error / 排队=outline
-    val barColor = when (dl.status) {
-        "DONE" -> MaterialTheme.colorScheme.tertiary
-        "FAILED" -> MaterialTheme.colorScheme.error
-        "QUEUED" -> MaterialTheme.colorScheme.outline
-        else -> MaterialTheme.colorScheme.primary
-    }
-    val trackColor = MaterialTheme.colorScheme.outlineVariant   // D7：去魔法透明度，统一描边层灰
-
-    // 20261019 规范 §1.5③：Card → Surface（圆角 12dp、零 elevation）。
-    // 下载中 = primaryContainer @30% 浅紫提示底（参考原值，与冷白不冲突）；其余 = surface。
-    // ⚠️ 64dp 3:4 小封面：Download 实体/DownloadRow 均无 coverUrl 字段，补封面需要
-    //    数据层或 VM 改动（超出本次「布局重构不动数据层」铁律），暂缺 —— 见交付说明。
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = if (dl.status == "DOWNLOADING") MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-        else MaterialTheme.colorScheme.surface
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 48.dp),
+        shape = JmShape.categoryCard,
+        contentPadding = PaddingValues(
+            horizontal = JmSpace.md,
+            vertical = JmSpace.xs
+        )
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {   // §1.5④：行内 padding 12dp（原 16/8/12/12）
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+        Text(text)
+    }
+}
+
+@Composable
+private fun FilterRow(
+    filter: DownloadFilter,
+    counts: List<Int>,
+    onSelect: (DownloadFilter) -> Unit
+) {
+    val filters = listOf(
+        DownloadFilter.ALL to "全部",
+        DownloadFilter.ACTIVE to "下载",
+        DownloadFilter.DONE to "完成",
+        DownloadFilter.FAILED to "失败"
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = JmSpace.xl),
+        horizontalArrangement = Arrangement.spacedBy(JmSpace.xl),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        filters.forEachIndexed { index, (value, label) ->
+            val selected = filter == value
+            Column(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .selectable(
+                        selected = selected,
+                        role = Role.Tab,
+                        onClick = { onSelect(value) }
+                    )
+                    .padding(top = JmSpace.md),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    title,
-                    // §1.5②：信息三行制 —— 标题 titleSmall Bold 单行省略（原 titleMedium 2 行）
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = if (local) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.error,   // 不在本地：标题标红
-                    modifier = Modifier.weight(1f)
-                )
-                // v1.2.5：失败 / 排队中的记录同样提供续下入口。
-                // 此前这个「重新下载」按钮只对 DONE 显示 —— 下载一旦 FAILED，
-                // 除了「取消并删除」就无路可走（用户反馈「失败的、长时间无进度的要能续下」）。
-                // 续下走的是 Python 断点续传：已下载的图片会跳过，不会从头再来。
-                if (dl.status == "DONE" || dl.status == "FAILED" || dl.status == "QUEUED") {
-                    IconButton(onClick = onRedownload, modifier = Modifier.size(40.dp)) {   // D3：38→40
-                        Icon(
-                            Icons.Filled.Refresh,
-                            contentDescription = if (dl.status == "DONE") "重新下载" else "继续下载",
-                            modifier = Modifier.size(20.dp)   // D4：19→20
-                        )
-                    }
-                }
-                IconButton(onClick = onCancelDelete, modifier = Modifier.size(40.dp)) {     // D3
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = "取消并删除",
-                        modifier = Modifier.size(20.dp)   // D4
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                    Spacer(Modifier.width(JmSpace.xs))
+                    Text(
+                        text = counts[index].toString(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
-            }
-
-            // ── 状态行（状态 + 图片数 + 速度合并，省一行高度）──
-            val statusLine = buildString {
-                append(statusText(dl, progress, queuePos))
-                if (dl.status == "DOWNLOADING" && progress != null && progress.total > 0) {
-                    append(" · ${progress.done}/${progress.total} 张")
-                    append(" · ${formatSpeed(progress.speed)}")
-                }
-            }
-            Text(
-                text = statusLine,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (dl.status == "FAILED") MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp, end = 8.dp)
-            )
-
-            // ── 进度条：下载中与已完成都显示（已完成走满格，视觉闭环）──
-            if (dl.status == "DOWNLOADING" || dl.status == "DONE") {
-                Row(
+                Spacer(Modifier.height(JmSpace.sm))
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp, end = 8.dp),   // D5：9→8
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LinearProgressIndicator(
-                        progress = { fraction },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(50)),   // D6：3dp → 50%（细条胶囊表达）
-                        color = barColor,
-                        trackColor = trackColor,
-                        strokeCap = StrokeCap.Round
-                    )
-                    // 百分比只对「下载中」显示；已完成时状态行已写明，不重复
-                    if (dl.status == "DOWNLOADING" && progress != null && progress.total > 0) {
-                        Text(
-                            text = "${(fraction * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier
-                                .padding(start = 8.dp)
-                                .width(36.dp)
+                        .width(28.dp)
+                        .height(3.dp)
+                        .clip(JmShape.pill)
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
                         )
-                    }
-                }
-            }
-
-            // ── 警示信息 ──
-            if (dl.status == "DONE" && !local) {
-                Text(
-                    text = "⚠ 已不在本地（重新下载可恢复）",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = 4.dp, end = 8.dp)
                 )
             }
         }
     }
 }
 
-private fun statusText(
-    dl: Download,
-    progress: DownloadProgress?,
-    queuePos: Int? = null,
-): String = when (dl.status) {
-    // v1.8.1：显示队列位置，避免"一片排队中"看着像卡死
-    "QUEUED" -> if (queuePos != null) "排队中（队列第 $queuePos 位）" else "排队中…"
-    "DOWNLOADING" ->
-        if (progress != null && progress.status == "DOWNLOADING" && progress.total > 0)
-            "下载中 ${progress.done}/${progress.total}"
-        else "下载中…"
-    "DONE" -> "已完成"
-    // v1.2.5：明确告诉用户"还能续" —— 此前只写「可取消并删除」，等于宣判死刑
-    "FAILED" -> "失败 · 点右侧 ⟳ 继续下载（已下部分会保留）"
-    else -> dl.status
+@Composable
+private fun ActiveSummaryBar(vm: DownloadsViewModel) {
+    val summary by remember { vm.summary() }
+        .collectAsState(initial = DownloadsViewModel.Summary())
+
+    if (
+        summary.activeCount == 0 &&
+        summary.queuedCount == 0 &&
+        summary.pausedCount == 0
+    ) {
+        return
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = JmSpace.lg, vertical = JmSpace.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = buildString {
+                append(summary.activeCount)
+                append(" 本下载中")
+                if (summary.queuedCount > 0) {
+                    append(" · 排队 ")
+                    append(summary.queuedCount)
+                }
+                if (summary.pausedCount > 0) {
+                    append(" · 暂停 ")
+                    append(summary.pausedCount)
+                }
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = listOfNotNull(
+                summary.speedBps.takeIf { it > 0f }?.let { formatSpeed(it) },
+                summary.etaSeconds?.takeIf { it > 0L }?.let { "约 " + formatEta(it) }
+            ).joinToString(" · ").ifEmpty { "连接中…" },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun DownloadRow(
+    row: DownloadsViewModel.Row,
+    vm: DownloadsViewModel,
+    queuePos: Int?,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onDeleteContent: () -> Unit,
+    onDeleteRecord: () -> Unit,
+    onOpenDetail: () -> Unit
+) {
+    val download = row.download
+
+    val progress = remember(download.bookId) {
+        vm.progressFor(download.bookId)
+    }
+        .collectAsState(initial = null)
+        .value
+
+    val targetFraction = when {
+        download.status == "DONE" -> 1f
+        progress != null && progress.total > 0 -> {
+            (progress.done.toFloat() / progress.total).coerceIn(0f, 1f)
+        }
+        else -> 0f
+    }
+
+    val fraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = tween(
+            durationMillis = 180,
+            easing = LinearEasing
+        ),
+        label = "download-progress"
+    )
+
+    // v2 视觉：统一中性卡片底，状态改用小面积 accent 表达，消除四种大色块的花屏感
+    val contentColor = MaterialTheme.colorScheme.onSurface
+    val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    val titleColor = if (!row.local) {
+        MaterialTheme.colorScheme.error
+    } else {
+        contentColor
+    }
+
+    val progressTone = when (download.status) {
+        "DONE" -> DownloadProgressTone.Done
+        "FAILED" -> DownloadProgressTone.Failed
+        "QUEUED" -> DownloadProgressTone.Queued
+        DownloadsViewModel.STATUS_PAUSED -> DownloadProgressTone.Paused
+        else -> DownloadProgressTone.Active
+    }
+
+    var menuOpen by remember(download.bookId) {
+        mutableStateOf(false)
+    }
+    var showFailure by remember(download.bookId) {
+        mutableStateOf(false)
+    }
+
+    val metaLine = remember(row.author) {
+        row.author.trim()
+    }
+
+    val infoLine = when (download.status) {
+        "DOWNLOADING" -> buildString {
+            if (progress != null && progress.total > 0) {
+                if (progress.chaptersTotal > 0) {
+                    append("章节 ")
+                    append(progress.chapters)
+                    append("/")
+                    append(progress.chaptersTotal)
+                    append(" · ")
+                }
+
+                append("图片 ")
+                append(progress.done)
+                append("/")
+                append(progress.total)
+
+                if (progress.speed > 0f) {
+                    append(" · ")
+                    append(formatSpeed(progress.speed))
+                }
+            } else {
+                append("准备中…")
+            }
+
+            if (
+                (progress?.chaptersTotal ?: 0) <= 0 &&
+                download.progress > 0 &&
+                download.total > 0
+            ) {
+                append(" · 章节 ")
+                append(download.progress)
+                append("/")
+                append(download.total)
+            }
+        }
+
+        DownloadsViewModel.STATUS_PAUSED -> {
+            if (progress != null && progress.total > 0) {
+                "已暂停 · " + progress.done + "/" + progress.total + " 张"
+            } else {
+                "已暂停"
+            }
+        }
+
+        "QUEUED" -> {
+            if (queuePos != null) {
+                "排队中（队列第 " + queuePos + " 位）"
+            } else {
+                "排队中…"
+            }
+        }
+
+        "DONE" -> "已下载到本地"
+
+        "FAILED" -> "下载失败 · 原因可在更多菜单查看"
+
+        else -> download.status
+    }
+
+    val showProgress = download.status != "QUEUED" &&
+        download.status != "DONE" &&
+        (fraction > 0.001f || download.status == "FAILED")
+
+    Box {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = JmShape.categoryCard,
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier.padding(JmSpace.lg)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(64.dp)
+                            .height(86.dp)
+                            .clip(JmShape.thumb)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (row.coverUrl.isNotBlank()) {
+                            RemoteDecodedImage(
+                                imgUrl = row.coverUrl,
+                                modifier = Modifier.fillMaxSize(),
+                                contentDescription = null
+                            )
+                        } else {
+                            Text(
+                                text = "JM",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.width(JmSpace.md))
+
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = row.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = titleColor,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            IconButton(
+                                onClick = { menuOpen = true },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.MoreVert,
+                                    contentDescription = "更多操作",
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (metaLine.isNotEmpty()) {
+                            Text(
+                                text = metaLine,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = secondaryColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = JmSpace.xs)
+                            )
+                        }
+
+                        Text(
+                            text = infoLine,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (download.status == "FAILED") {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                secondaryColor
+                            },
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = JmSpace.xs)
+                        )
+
+                        if (showProgress) {
+                            Spacer(Modifier.height(JmSpace.sm))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                DownloadProgressBar(
+                                    fraction = fraction,
+                                    tone = progressTone,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(JmSpace.sm))
+                                Text(
+                                    text = "${(fraction * 100).toInt()}%",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = secondaryColor,
+                                    modifier = Modifier.widthIn(min = 40.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.End
+                                )
+                            }
+                        }
+
+                        if (download.status == "DONE" && !row.local) {
+                            Text(
+                                text = "已不在本地，可重新下载",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = JmSpace.xs)
+                            )
+                        }
+                    }
+                }
+
+                when (download.status) {
+                    "DOWNLOADING" -> DownloadPrimaryAction("暂停", onPause)
+                    "QUEUED" -> DownloadPrimaryAction("移出队列", onPause)
+                    DownloadsViewModel.STATUS_PAUSED -> DownloadPrimaryAction("继续", onResume)
+                    "DONE" -> if (row.local) {
+                        DownloadPrimaryAction("阅读", onOpenDetail)
+                    } else {
+                        DownloadPrimaryAction("重新下载", onResume)
+                    }
+                    "FAILED" -> DownloadPrimaryAction("重试", onResume)
+                }
+            }
+        }
+
+        DropdownMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false },
+            shape = JmShape.categoryCard
+        ) {
+            if (download.status == "FAILED") {
+                DropdownMenuItem(
+                    text = { Text("查看失败原因") },
+                    onClick = {
+                        menuOpen = false
+                        showFailure = true
+                    }
+                )
+            }
+
+            if (download.status == "DONE") {
+                DropdownMenuItem(
+                    text = { Text("重新下载") },
+                    onClick = {
+                        menuOpen = false
+                        onResume()
+                    }
+                )
+            }
+
+            DropdownMenuItem(
+                text = { Text("删除记录（保留本地内容）") },
+                onClick = {
+                    menuOpen = false
+                    onDeleteRecord()
+                }
+            )
+
+            DropdownMenuItem(
+                text = { Text("取消并删除内容") },
+                onClick = {
+                    menuOpen = false
+                    onDeleteContent()
+                }
+            )
+        }
+
+        if (showFailure) {
+            val realReason = progress?.error.orEmpty()
+            val errorKind = progress?.errorKind.orEmpty()
+
+            AlertDialog(
+                onDismissRequest = { showFailure = false },
+                shape = JmShape.categoryCard,
+                confirmButton = {
+                    JmDialogButton(
+                        text = if (errorKind == "fatal") "仍然重试" else "重试",
+                        onClick = {
+                            showFailure = false
+                            onResume()
+                        }
+                    )
+                },
+                dismissButton = {
+                    JmDialogButton(
+                        text = "关闭",
+                        onClick = { showFailure = false }
+                    )
+                },
+                title = { Text("为什么失败？") },
+                text = {
+                    Text(
+                        if (realReason.isNotBlank()) {
+                            buildString {
+                                append("真实原因：")
+                                append(realReason)
+                                append("\n\n")
+                                append(
+                                    when (errorKind) {
+                                        "fatal" ->
+                                            "这类是源站已删除或鉴权失败（404/410/401/403），" +
+                                                "换线路也没用——重试大概率还是同样结果，" +
+                                                "建议换个源、或删掉这一条。"
+
+                                        "retryable" ->
+                                            "这类是网络或服务端的临时错误。点「重试」会断点续传：" +
+                                                "已经下好的图会跳过，不会从头再下。"
+
+                                        else ->
+                                            "点「重试」会断点续传：" +
+                                                "已经下好的图会跳过，不会从头再下。"
+                                    }
+                                )
+                            }
+                        } else {
+                            "这一条没有留下错误文本（进度文件可能已被下一次下载覆盖）。" +
+                                "按经验通常是三类：\n" +
+                                "① 线路不可用或正在切换；\n" +
+                                "② 网络中断、代理/加速器失效；\n" +
+                                "③ 源站限流或该章节图片已被删除。\n\n" +
+                                "点「重试」会断点续传：已经下好的图会跳过，不会从头再下。"
+                        }
+                    )
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DownloadPrimaryAction(
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = JmSpace.xs),
+        horizontalArrangement = Arrangement.End
+    ) {
+        TextButton(
+            onClick = onClick,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .widthIn(min = 84.dp),
+            shape = JmShape.categoryCard,
+            contentPadding = PaddingValues(
+                horizontal = JmSpace.md,
+                vertical = JmSpace.xs
+            )
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge
+            )
+        }
+    }
+}
+
+private enum class DownloadProgressTone {
+    Active,
+    Done,
+    Failed,
+    Queued,
+    Paused
+}
+
+@Composable
+private fun DownloadProgressBar(
+    fraction: Float,
+    tone: DownloadProgressTone,
+    modifier: Modifier = Modifier
+) {
+    val safeFraction = fraction.coerceIn(0f, 1f)
+    val trackColor = MaterialTheme.colorScheme.outlineVariant
+
+    val progressColor = when (tone) {
+        DownloadProgressTone.Active -> MaterialTheme.colorScheme.primary
+        DownloadProgressTone.Done -> MaterialTheme.colorScheme.tertiary
+        DownloadProgressTone.Failed -> MaterialTheme.colorScheme.error
+        DownloadProgressTone.Queued -> MaterialTheme.colorScheme.outline
+        DownloadProgressTone.Paused -> MaterialTheme.colorScheme.secondary
+    }
+    // v2：进度条改同色系渐变（浅→深），取代死板纯色条
+    val progressBrush = Brush.linearGradient(
+        colors = listOf(progressColor.copy(alpha = 0.68f), progressColor)
+    )
+
+    Box(
+        modifier = modifier
+            .height(4.dp)
+            .clip(JmShape.pill)
+            .background(trackColor)
+    ) {
+        if (safeFraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(safeFraction)
+                    .background(progressBrush)
+            )
+        }
+    }
+}
+
+private fun Download.isActiveState(): Boolean =
+    status == "DOWNLOADING" || status == "QUEUED" || status == DownloadsViewModel.STATUS_PAUSED
+
+private fun emptyTitleOf(filter: DownloadFilter): String = when (filter) {
+    DownloadFilter.ACTIVE -> "没有进行中的下载"
+    DownloadFilter.DONE -> "还没有已完成的下载"
+    DownloadFilter.FAILED -> "没有失败的下载"
+    DownloadFilter.ALL -> "暂无下载任务"
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 分段 + 总览 + 批量
+// ═══════════════════════════════════════════════════════════════
+
+private fun formatEta(seconds: Long): String = when {
+    seconds <= 0L -> "0 秒"
+    seconds < 60L -> seconds.toString() + " 秒"
+    seconds < 3600L -> (seconds / 60L).toString() + " 分 " + (seconds % 60L).toString() + " 秒"
+    else -> (seconds / 3600L).toString() + " 小时 " + ((seconds % 3600L) / 60L).toString() + " 分"
 }

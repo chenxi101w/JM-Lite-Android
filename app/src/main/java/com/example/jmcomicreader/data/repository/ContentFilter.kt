@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.data.repository
+package com.example.jmreader.data.repository
 
 import com.example.jmreader.data.local.Book
 
@@ -14,7 +14,8 @@ class ContentFilter {
      * 对搜索结果做客户端过滤（不重新请求接口）：
      * - 已下载漫画(id 在 downloadedIds)按 hideMode 处理：hide=丢弃，gray=保留并标记为灰显；
      * - 已看完漫画(id 在 finishedIds)按 hideFinishedMode 处理：hide=丢弃，gray=保留并标记为灰显；
-     *   「已下载」「已看完」两种状态独立、可叠加（看完且已下载的漫画需同时通过两道过滤）。
+     * - 已屏蔽漫画(id 在 blockedIds)按 hideBlockedMode 处理（v2.5.5 恢复屏蔽）：hide=丢弃，gray=标记灰显，show=原样显示；
+     *   三种状态独立、可叠加（屏蔽且已看完的漫画需同时通过两道过滤）。
      * 返回 (可见结果, 灰显 id 集合)。
      */
     fun filterSearchResults(
@@ -22,9 +23,13 @@ class ContentFilter {
         hideMode: String,
         downloadedIds: Set<Int>,
         hideFinishedMode: String = "off",
-        finishedIds: Set<Int> = emptySet()
+        finishedIds: Set<Int> = emptySet(),
+        hideBlockedMode: String = "off",
+        blockedIds: Set<Int> = emptySet()
     ): Pair<List<Book>, Set<Int>> {
-        if (hideMode == "off" && hideFinishedMode == "off") return results to emptySet()
+        if (hideMode == "off" && hideFinishedMode == "off" && hideBlockedMode == "off") {
+            return results to emptySet()
+        }
         val visible = mutableListOf<Book>()
         val grayed = mutableSetOf<Int>()
         for (r in results) {
@@ -35,6 +40,10 @@ class ContentFilter {
             if (r.id in finishedIds) {
                 if (hideFinishedMode == "hide") continue
                 if (hideFinishedMode == "gray") grayed.add(r.id)
+            }
+            if (r.id in blockedIds) {
+                if (hideBlockedMode == "hide") continue
+                if (hideBlockedMode == "gray") grayed.add(r.id)
             }
             visible.add(r)
         }

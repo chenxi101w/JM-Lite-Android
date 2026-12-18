@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="clear">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JM Lite · 我的下载 · 静态原型</title>
+<style>@@CSS@@</style>
+</head>
+<body>
+<div id="stage">
+  <div id="device" data-orient="landscape">
+    <!-- ① 顶栏：返回 + 标题 + 全选 -->
+    <div class="statusbar">
+      <button class="sb-back" data-act="back" aria-label="返回">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <span class="sb-title">我的下载</span>
+      <span class="sb-spacer"></span>
+      <button class="sb-select" data-act="select-all">全选</button>
+    </div>
+
+    <!-- ② 固定头部：概览卡（数字只出现一次）+ 无角标筛选 -->
+    <div class="header">
+      <div class="summary-card">
+        <div class="stat-cell">
+          <span class="stat-ico" data-ico="total"></span>
+          <span class="stat-num">6</span>
+          <span class="stat-label">总任务</span>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-ico" data-ico="downloading"></span>
+          <span class="stat-num">3</span>
+          <span class="stat-label">下载中</span>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-ico" data-ico="done"></span>
+          <span class="stat-num">2</span>
+          <span class="stat-label">已完成</span>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-ico" data-ico="failed"></span>
+          <span class="stat-num">1</span>
+          <span class="stat-label">失败</span>
+        </div>
+      </div>
+      <div class="filter-row">
+        <button class="chip nav-item is-on" data-act="chip" data-filter="all">全部</button>
+        <button class="chip nav-item" data-act="chip" data-filter="downloading">下载中</button>
+        <button class="chip nav-item" data-act="chip" data-filter="done">已完成</button>
+        <button class="chip nav-item" data-act="chip" data-filter="failed">失败</button>
+      </div>
+    </div>
+
+    <!-- ③ 可滚动下载列表 -->
+    <div id="main"><div class="download-list" id="downloadList"></div></div>
+
+    <!-- ④ 底部批量栏 -->
+    <div class="dockbar">
+      <button class="dock-btn primary" data-act="start-all">全部开始</button>
+      <button class="dock-btn" data-act="pause-all">全部暂停</button>
+      <button class="dock-btn danger" data-act="delete-batch">批量删除</button>
+    </div>
+  </div>
+</div>
+<script>@@JS@@</script>
+</body>
+</html>

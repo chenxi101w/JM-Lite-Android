@@ -1,6 +1,6 @@
 # project_overview.md 项目总览
 
-> 定位 / 技术栈 / 迭代方向 / **项目边界**。最后更新：2026-10-22（v2.0.4 收放与转场动效）
+> 定位 / 技术栈 / 迭代方向 / **项目边界**。最后更新：2026-11-22（对齐 v2.5.4 / versionCode 237）
 
 ## 1. 基础信息
 
@@ -10,8 +10,8 @@
 | 包名 | `com.example.jmreader` |
 | 类型 | **`android-native`**（`build.gradle.kts` + 无 `app/src/main/python/`） |
 | 仓库 | `chenxi101w/JM-Lite-Android`（remote 走 SSH 443，免加速器） |
-| 路径 | `D:\code\02-游戏漫画\Android-JM-Lite` |
-| 当前版本 | **v2.0.8（versionCode 208）**，真源 = `app/build.gradle.kts` |
+| 路径 | `E:\1-项目\2-游戏娱乐\JM阅读器\android-lite` |
+| 当前版本 | **v2.5.4（versionCode 237）**，真源 = `app/build.gradle.kts` |
 | 定位 | 第三方 JM 客户端，手机端轻量版；UI / 交互对齐同类成熟实现 |
 
 ## 2. 技术与组件框架

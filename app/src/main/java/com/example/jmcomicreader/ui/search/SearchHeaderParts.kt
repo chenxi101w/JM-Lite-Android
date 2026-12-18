@@ -119,18 +119,14 @@ internal fun IosSearchField(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                // v2.0.8：上亮下透的玻璃渐变，比纯白填充更有质感
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.62f)
-                    )
-                )
+            .height(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(
+                1.dp,
+                if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                RoundedCornerShape(14.dp)
             )
-            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
     ) {
         BasicTextField(
             value = value,
@@ -234,14 +230,14 @@ internal fun CategoryFilterRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(32.dp),
+            .height(40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // ⚠️ 显式 height：Row 内的 LazyRow 不给高度会被量满并吃掉兄弟节点点击
         LazyRow(
             modifier = Modifier
                 .weight(1f)
-                .height(32.dp),
+                .height(40.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -288,7 +284,7 @@ internal fun SortButton(label: String, open: Boolean, onClick: () -> Unit) {
             // 现在只是一段「最新 ∨」文字按钮，右缘仍对齐页面 20dp 边距。
             // v2.0.9：左侧 padding 全部去掉，排序按钮**直接贴右边缘**（右缘仍由父容器 20dp 页边距约束），
             // 让出的宽度全给 chip 行 —— 分类行最左边新增了「分类」入口，原来 8dp 的空当纯属白占。
-            .height(32.dp)
+            .height(40.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(start = 8.dp, end = 0.dp),

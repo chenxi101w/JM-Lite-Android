@@ -1,6 +1,8 @@
 package com.example.jmreader.ui.detail
 
 import android.widget.Toast
+import android.content.Intent
+import com.example.jmreader.ui.components.JmDownloadIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -115,6 +118,7 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
     val isFavorite by vm.isFavorite.collectAsState()
     val finishedChapterIds by vm.finishedChapterIds.collectAsState()
     val finishedChapters by vm.finishedChapters.collectAsState()
+    val context = LocalContext.current   // JM-9：分享用（系统 ACTION_SEND）
 
     var showMenu by remember { mutableStateOf(false) }
     var showJmDialog by remember { mutableStateOf(false) }
@@ -128,11 +132,29 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
         bottomBar = { CompactTabBar(Routes.DETAIL, nav) },
         topBar = {
             TopAppBar(
-                title = { Text((state as? UiState.Success)?.data?.book?.title ?: "详情") },
+                title = { Text("详情") },
                 navigationIcon = {
                     IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") }
                 },
                 actions = {
+                    // 分享（JM-9）：把当前漫画标题 + JM 链接交给系统分享面板。
+                    // 用系统标准 ACTION_SEND/CHOOSER，无自定义 UI，符合"UI 不留辅助小字"。
+                    IconButton(onClick = {
+                        val b = (state as? UiState.Success)?.data?.book
+                        if (b == null) {
+                            Toast.makeText(context, "详情加载中，稍后再分享", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val shareText = "${b.title} · JM${b.id}\nhttps://www.jmcomic.com/album/${b.id}"
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, b.title)
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                            }
+                            context.startActivity(Intent.createChooser(send, "分享 ${b.title}"))
+                        }
+                    }) {
+                        Icon(Icons.Filled.Share, contentDescription = "分享")
+                    }
                     // 收藏整本漫画（4.4.1）：心形按钮，与下载菜单并列
                     IconButton(onClick = { vm.toggleFavorite() }) {
                         Icon(
@@ -143,7 +165,22 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
                         )
                     }
                     Box {
-                        IconButton(onClick = { showMenu = true }) { Icon(Icons.Filled.Download, contentDescription = "下载") }
+                        IconButton(onClick = { showMenu = true }) {
+                            // 状态化：下载中转圈 / 已下载带勾且染主题色 / 未下载是托盘+箭头
+                            if (downloading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (isLocal) JmDownloadIcons.Done else JmDownloadIcons.Idle,
+                                    contentDescription = "下载",
+                                    tint = if (isLocal) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                         DropdownMenu(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false }
@@ -265,7 +302,7 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
                                             textDecoration = TextDecoration.Underline,
                                             modifier = Modifier
                                                 .clickable { nav.navigate(Routes.search(b.author, "author")) }
-                                                .padding(vertical = 2.dp)
+                                                .padding(vertical = 4.dp)
                                         )
                                     } else {
                                         Text("未知", style = MaterialTheme.typography.bodyMedium)
@@ -276,30 +313,38 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
                                 JmIdChip(bookId = b.id)
                                 Spacer(Modifier.height(8.dp))
                                 if (isLocal) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            "已下载到本地书架（离线可读）",
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(start = 4.dp)
-                                        )
-                                    }
-                                } else {
-                                    if (LocalShowHints.current)
                                     Text(
-                                        "点右上角下载到书架",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        "已下载 · 离线可读",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(top = JmSpace.xs)
                                     )
                                 }
                             }
                         }
                         // v7.0.1：此处原有的「封面下方操作条」（下载 + 收藏）已删除 ——
                         // 它与顶栏的收藏/下载按钮功能完全重复，用户要求只留上面那组。
+                    }
+                    if (chapters.isNotEmpty()) {
+                        item {
+                            val startChapter = remember(chapters, finishedChapterIds) {
+                                chapters.firstOrNull { it.id !in finishedChapterIds }
+                                    ?: chapters.first()
+                            }
+                            val hasProgress = finishedChapterIds.isNotEmpty()
+                            val chapterNo = chapters.indexOfFirst { it.id == startChapter.id } + 1
+                            Button(
+                                onClick = { nav.navigate(Routes.reader(b.id, startChapter.id, startChapter.id)) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                            ) {
+                                Text(
+                                    if (hasProgress) "继续阅读 · 第${chapterNo}话" else "开始阅读",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        }
                     }
                     // 标签：全宽独立 item，从页面左边缘开始铺满整行，避免被封面挤到右侧留白
                     if (tagList.isNotEmpty()) {
@@ -310,32 +355,19 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "标签（${tagList.size}）",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    "标签",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(onClick = { tagMode = !tagMode }) {
-                                    Icon(
-                                        if (tagMode) Icons.Filled.StarBorder else Icons.Filled.Search,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
                                     Text(
-                                        if (tagMode) "收藏模式" else "搜索模式",
-                                        style = MaterialTheme.typography.labelSmall
+                                        if (tagMode) "收藏标签" else "搜索标签",
+                                        style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
                             }
-                            if (LocalShowHints.current)
-                            Text(
-                                if (tagMode) "点标签收藏 / 再点取消（已收藏标签带 ✓）"
-                                else "点标签按标签搜索",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(JmSpace.xs))
                             val shownTags = if (tagsExpanded || tagList.size <= TAG_LIMIT) tagList else tagList.take(TAG_LIMIT)
                             // 标签 Chip 行（v1.17.0：原 SynonymGroupChips 随别名功能下线，
                             // 这里直接铺一排 FilterChip，行为不变：收藏模式点标签切换收藏，搜索模式点标签搜同标签）
@@ -432,25 +464,7 @@ fun DetailScreen(nav: NavController, vm: DetailViewModel, albumId: Int, local: B
                             }
                         }
                     }
-                    // §1.4⑤：「开始阅读」全宽实心主按钮（48dp，详情页唯一主 CTA）
-                    if (chapters.isNotEmpty()) {
-                        item {
-                            val startChapter = remember(chapters, finishedChapterIds) {
-                                chapters.firstOrNull { it.id !in finishedChapterIds }
-                                    ?: chapters.first()
-                            }
-                            val hasProgress = finishedChapterIds.isNotEmpty()
-                            val chapterNo = chapters.indexOfFirst { it.id == startChapter.id } + 1
-                            Button(
-                                onClick = { nav.navigate(Routes.reader(b.id, startChapter.id, startChapter.id)) },
-                                modifier = Modifier.fillMaxWidth().height(48.dp)
-                            ) {
-                                Text(
-                                    if (hasProgress) "继续阅读 · 第${chapterNo}话" else "开始阅读"
-                                )
-                            }
-                        }
-                    }
+                    // §1.4⑤：主阅读按钮已上移到封面信息下方。
                     item {
                         Text(
                             "章节 (${chapters.size})" +
@@ -650,7 +664,7 @@ private fun JmIdChip(bookId: Int) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     Surface(
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = Modifier.clickable {

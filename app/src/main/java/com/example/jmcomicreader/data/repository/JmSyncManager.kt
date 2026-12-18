@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.data.repository
+package com.example.jmreader.data.repository
 
 import android.util.Log
 import com.example.jmreader.data.local.AppDatabase
@@ -43,8 +43,15 @@ class JmSyncManager(private val db: AppDatabase) {
         const val KEY_LAST_AT = "sync_last_at"
         const val KEY_LAST_RESULT = "sync_last_result"
 
-        /** 自动同步节流：距上次成功同步超过 6 小时才在启动时静默跑（手动「立即同步」不受限）。 */
-        private const val AUTO_SYNC_INTERVAL_MS = 6L * 60 * 60 * 1000
+        /**
+         * 自动同步间隔。
+         *
+         * 2026-10-25 从 6 小时改成 0：用户明确要求「进去就跟服务器对一次」。
+         * 每次同步只传 79 个 JM 号（约 1 KB），冷启动跑一次的开销可以忽略；
+         * 进程内由 mutex 串行，失败时 sync_last_at 不写，下次启动自然重试。
+         * 手动「立即同步」不受此限制。
+         */
+        private const val AUTO_SYNC_INTERVAL_MS = 0L
         private const val TAG = "JmSync"
     }
 

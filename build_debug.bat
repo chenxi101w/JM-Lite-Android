@@ -4,8 +4,8 @@ setlocal
 REM ============================================================
 REM  JM 轻量版 一键调试构建（双击即跑，免设环境变量）
 REM  本机无独立 JDK，统一用 Android Studio 自带 JBR。
-REM  2026-10-21 重装后：JBR 改为 D:\App\Code\Android\jbr（旧 D:\code\app\... 已失效）。
-REM  旧 Gradle 缓存 D:\code\app\cache\.gradle 已失效；未设 GRADLE_USER_HOME 时默认 %USERPROFILE%\.gradle。
+REM  2026-10-21 重装后：JBR 改为 D:\App\Code\Android\jbr（旧 E:\3-工具\app\... 已失效）。
+REM  旧 Gradle 缓存 E:\3-工具\app\cache\.gradle 已失效；未设 GRADLE_USER_HOME 时默认 %USERPROFILE%\.gradle。
 REM ============================================================
 set "JAVA_HOME=D:\App\Code\Android\jbr"
 

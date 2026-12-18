@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>下载页 · 减法简化</title>
+<style>
+:root{--bg:#f6f7f9;--surface:#fff;--ink:#12141a;--sub:#626977;--faint:#8a919e;--line:#e8eaee;--primary:#5546b8;--primary-soft:#eeecf9;--danger:#b42318;--ok:#287a56;--track:#e6e8ed}
+*{box-sizing:border-box}body{margin:0;background:#dfe2e8;font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;color:var(--ink);display:flex;justify-content:center;padding:24px}
+#phone{width:390px;min-height:844px;background:var(--bg);overflow:hidden;border-radius:28px;box-shadow:0 18px 60px #1b203033}
+.top{height:64px;display:flex;align-items:center;padding:0 16px;gap:12px;background:var(--surface)}
+.back{width:40px;height:40px;display:grid;place-items:center;font-size:26px;font-weight:300}.title{font-size:20px;font-weight:700;flex:1}.iconbtn{width:44px;height:44px;display:grid;place-items:center;font-size:22px;color:var(--ink)}
+.tabs{display:flex;gap:22px;padding:4px 20px 0;background:var(--surface);border-bottom:1px solid var(--line)}
+.tab{position:relative;padding:10px 0 13px;font-size:14px;color:var(--sub);white-space:nowrap}.tab b{font-weight:600;margin-left:3px}.tab.on{color:var(--primary);font-weight:700}.tab.on:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:var(--primary)}
+.active{margin:12px 16px 0;padding:12px 14px;background:var(--primary-soft);border-radius:12px}.active-line{display:flex;align-items:center;font-size:14px;font-weight:600}.active-line .meta{margin-left:auto;font-size:13px;font-weight:400;color:var(--sub)}.bar{height:4px;background:#d9d4ef;border-radius:4px;margin-top:10px;overflow:hidden}.bar i{display:block;width:46%;height:100%;background:var(--primary);border-radius:4px}
+.list{margin:12px 16px 24px;background:var(--surface);border-radius:16px;overflow:hidden}.row{display:grid;grid-template-columns:64px 1fr auto;column-gap:14px;padding:16px}.row+.row{border-top:1px solid var(--line)}
+.cover{width:64px;height:86px;border-radius:8px;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:700;letter-spacing:1px;background:linear-gradient(145deg,#6558bd,#342b72)}.c2{background:linear-gradient(145deg,#3983bd,#174c72)}.c3{background:linear-gradient(145deg,#b58232,#70501d)}.c4{background:linear-gradient(145deg,#b34d79,#702645)}
+.main{min-width:0}.name{font-size:17px;line-height:24px;font-weight:700;max-height:48px;overflow:hidden}.meta{margin-top:4px;font-size:13px;line-height:19px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.progress-line{display:flex;align-items:center;gap:10px;margin-top:10px}.progress-line .bar{flex:1;margin:0;background:var(--track)}.progress-line .bar i{background:var(--primary)}.pct{font-size:13px;color:var(--sub);min-width:38px;text-align:right;font-variant-numeric:tabular-nums}.state{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;margin-top:8px}.state.dl{color:var(--primary)}.state.fail{color:var(--danger)}.state.done{color:var(--ok)}
+.side{display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between}.more{width:36px;height:36px;display:grid;place-items:center;color:var(--sub);font-size:22px;line-height:1}.primary{min-width:72px;height:40px;padding:0 14px;border:1px solid #d9dce3;background:var(--surface);border-radius:12px;font-size:14px;font-weight:700;color:var(--primary);display:grid;place-items:center}.primary.solid{background:var(--primary);border-color:var(--primary);color:#fff}.primary.danger{color:var(--danger);border-color:#efcfca}
+.done-row .progress-line,.done-row .pct{display:none}.done-row .state{margin-top:12px}.foot-note{padding:0 20px 20px;color:var(--faint);font-size:12px;line-height:18px}
+</style>
+</head>
+<body>
+<div id="phone">
+  <div class="top"><div class="back">‹</div><div class="title">下载</div><div class="iconbtn">＋</div><div class="iconbtn">⋯</div></div>
+  <div class="tabs"><div class="tab on">全部 <b>6</b></div><div class="tab">下载 <b>3</b></div><div class="tab">完成 <b>2</b></div><div class="tab">失败 <b>1</b></div></div>
+  <div class="active"><div class="active-line">3 本下载中<span class="meta">1.2 MB/s · 约 2 分钟</span></div><div class="bar"><i></i></div></div>
+  <div class="list">
+    <div class="row">
+      <div class="cover">JM</div><div class="main"><div class="name">海贼王 第1120话</div><div class="meta">尾田荣一郎 · 图片 16/26</div><div class="progress-line"><div class="bar"><i style="width:68%"></i></div><span class="pct">68%</span></div><div class="state dl">下载中</div></div>
+      <div class="side"><div class="more">⋯</div><div class="primary">暂停</div></div>
+    </div>
+    <div class="row">
+      <div class="cover c2">JM</div><div class="main"><div class="name">进击的巨人 最终季·归来</div><div class="meta">谏山创 · 图片 9/26 · 1.1 MB/s</div><div class="progress-line"><div class="bar"><i style="width:34%"></i></div><span class="pct">34%</span></div><div class="state dl">下载中</div></div>
+      <div class="side"><div class="more">⋯</div><div class="primary">暂停</div></div>
+    </div>
+    <div class="row done-row">
+      <div class="cover c3">JM</div><div class="main"><div class="name">咒术回战 第271话</div><div class="meta">芥见下下 · 已下载到本地</div><div class="state done">✓ 已完成</div></div>
+      <div class="side"><div class="more">⋯</div><div class="primary">阅读</div></div>
+    </div>
+    <div class="row">
+      <div class="cover c4">JM</div><div class="main"><div class="name">鬼灭之刃 柱训练篇</div><div class="meta">网络中断 · 可重试</div><div class="state fail">! 下载失败</div></div>
+      <div class="side"><div class="more">⋯</div><div class="primary danger">重试</div></div>
+    </div>
+  </div>
+  <div class="foot-note">目录、删除、错误详情等低频操作收进 ⋯；全部暂停 / 继续 / 清理完成收进右上角 ⋯。</div>
+</div>
+</body></html>

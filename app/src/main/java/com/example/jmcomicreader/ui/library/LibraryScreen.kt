@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -117,7 +118,11 @@ fun LibraryScreen(nav: NavController, factory: JmViewModelFactory, vm: LibraryVi
             if (books.isEmpty()) {
                 // 视觉规范 L3：空态换 EmptyState 组件 + 「去首页」入口
                 // 空态时标题头保持可见（对齐参考：头部永远在）
-                LibraryHeader(bookCount = 0, modifier = Modifier.padding(horizontal = JmSpace.pageEdge))
+                LibraryHeader(
+                    bookCount = 0,
+                    onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) },
+                    modifier = Modifier.padding(horizontal = JmSpace.pageEdge)
+                )
                 EmptyState(
                     icon = Icons.Filled.MenuBook,
                     title = "书架还是空的",
@@ -158,7 +163,13 @@ fun LibraryScreen(nav: NavController, factory: JmViewModelFactory, vm: LibraryVi
                         modifier = Modifier.fillMaxSize(),
                         state = gridState,
                         // 20261019 规范 §1.3②：「书架」标题头作为网格第一项，随内容滚走
-                        header = { LibraryHeader(bookCount = books.size, modifier = Modifier) },
+                        header = {
+                            LibraryHeader(
+                                bookCount = books.size,
+                                onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) },
+                                modifier = Modifier
+                            )
+                        },
                         contentPadding = PaddingValues(
                             start = JmSpace.pageEdge,
                             end = JmSpace.pageEdge,
@@ -276,7 +287,11 @@ private fun SelectionToolbar(
  * 在网格里作为第一项随内容滚走；空态时由页面单独铺一份保持可见。
  */
 @Composable
-private fun LibraryHeader(bookCount: Int, modifier: Modifier = Modifier) {
+private fun LibraryHeader(
+    bookCount: Int,
+    onOpenDownloads: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -289,6 +304,12 @@ private fun LibraryHeader(bookCount: Int, modifier: Modifier = Modifier) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f)
         )
+        IconButton(onClick = onOpenDownloads) {
+            Icon(
+                Icons.Filled.CloudDownload,
+                contentDescription = "下载管理"
+            )
+        }
         Text(
             "共 $bookCount 本",
             style = MaterialTheme.typography.bodySmall,

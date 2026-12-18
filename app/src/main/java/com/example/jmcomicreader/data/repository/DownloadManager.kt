@@ -7,6 +7,7 @@ import com.example.jmreader.data.local.AppDatabase
 import com.example.jmreader.data.local.Book
 import com.example.jmreader.data.local.Chapter
 import com.example.jmreader.data.local.Download
+import com.example.jmreader.data.log.DownloadEventLog
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -30,15 +31,45 @@ import okhttp3.OkHttpClient
 import org.json.JSONObject
 import com.example.jmreader.data.api.JmApiHost
 
-/** 实时下载进度（来自 Python get_download_progress，图片级）。 */
+/**
+ * 实时下载进度（图片级，真源是 `.jm_progress/{albumId}.json`）。
+ *
+ * 全部字段都来自那一个文件 —— DB 的 downloads 行只有状态与章节计数，
+ * 页级数字/失败原因/ETA 都在进度文件里，避免为它们再加一次表迁移。
+ */
 data class DownloadProgress(
-    val status: String,   // DOWNLOADING | DONE | FAILED | NOT_FOUND
+    val status: String,   // DOWNLOADING | DONE | FAILED | CANCELLED | NOT_FOUND
     val done: Int,         // 已完成图片数
     val total: Int,        // 总图片数
     val bytes: Long,       // 累计已下载字节数
     val speed: Float,      // 瞬时速度（字节/秒，指数平滑）
-    val mtime: Long = 0L   // 进度文件最后修改时间(ms)，用于判定下载是否已中断（长时间无更新=死任务）
+    val mtime: Long = 0L,  // 进度文件最后修改时间(ms)，用于判定下载是否已中断（长时间无更新=死任务）
+    /** 预计剩余秒数：-1 = 还算不出来（刚起步），0 = 已到终态。 */
+    val etaSec: Long = -1L,
+    /** 可读的失败/取消原因（空串 = 没出错）。下载管理直接把它显示给用户。 */
+    val error: String = "",
+    /** 失败性质："fatal" = 换域名重试也没用（404/410/鉴权），"retryable" = 网络类可重试。 */
+    val errorKind: String = "",
+    /**
+     * 整本总字节的估值（0 = 还不知道）。
+     *
+     * 进度文件只累计「已下字节」，没有总字节 —— 引擎是按张下的，总大小要全下完才知道。
+     * 这里按「已下平均页大小 × 总页数」在数据层估一次，界面直接显示「已下 12.3 MB / 约 45 MB」。
+     * 放在这里而不是界面里算：一旦两处各算一遍，稍有改动就会互相矛盾。
+     */
+    val estTotalBytes: Long = 0L,
+    /**
+     * 已完成章节数 / 总章节数（0 = 还不知道）。
+     *
+     * 下载是跨章统一并发池，没有"当前在第几章"，能如实给的只有「已完成 x/N 章」。
+     * 章节按「本章所有页都到齐」计数，所以这个数只增不减、不会来回跳。
+     */
+    val chapters: Int = 0,
+    val chaptersTotal: Int = 0,
 )
+
+/** 普通下载入口的受理结果（JM-12）：调用方据此区分「已入队」与「已完成，无需重下」。 */
+enum class DownloadStartResult { QUEUED, ALREADY_DONE }
 
 /**
  * 下载域：整本下载、进度轮询、取消/删除、下载后行为、状态纠正。
@@ -62,6 +93,14 @@ class DownloadManager(
 ) {
     private val downloadDao = db.downloadDao()
     private val bookDao = db.bookDao()
+
+    // ── JM-10：下载失败后 5s 自动继续 ────────────────────────────────
+    /** 已排定的自动重试 Job（按书）。用户取消/暂停/删除时必须撤销，否则会跟用户意图打架。 */
+    private val autoRetryJobs = ConcurrentHashMap<Int, Job>()
+    /** 连续自动重试次数（按书）。成功后清零；达上限后停手，避免线路整体故障时无限空转。 */
+    private val autoRetryAttempts = ConcurrentHashMap<Int, Int>()
+    /** 用户主动停止过（取消/暂停/删除）的书：不再自动重试，直到用户手动重下。 */
+    private val userStopped = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
 
     /**
      * 原生下载器（v1.2.8）：整本下载的纯 Kotlin 实现，用于「去掉 Python」。
@@ -165,6 +204,16 @@ class DownloadManager(
     /** dispatch 的互斥锁：防止「完成腾位」和「新入队」两个 dispatch 并发超发名额。 */
     private val dispatchLock = Any()
 
+    /**
+     * 本次运行是「用户手动的强制重下」。
+     *
+     * 为什么需要一个集合：跳过已完成书的判据写在 [downloadAlbumInternal] 里，
+     * 而 QUEUED 落库是**异步**的 —— 强制重下时任务可能先被调度起来，
+     * 那一刻 DB 里还写着 DONE，判据会把用户明确要求的重下当成"已完成"直接跳过。
+     * 用 id 标记跨过这一段竞态，任务启动后立即清除。
+     */
+    private val forcedRuns = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
+
     // ── v1.7.9：并发数改为设置页可调 ────────────────────────────────
     /** 同时在下载的本数（1~3，默认 2）。 */
     @Volatile
@@ -207,11 +256,19 @@ class DownloadManager(
         // 同时打一条诊断日志，便于真机确认「全局上限」与「当前在飞数」。
         runCatching {
             nativeDownloader.updateImageConcurrency(i)
+            // v2.5.8：日志打**真实生效**的本数并发 —— 智能模式下 dispatch() 用的是
+            // AdaptiveDownloadTuner.currentBooks（受 SMART_MAX_BOOK_CONCURRENCY 约束），
+            // 原来直接打 $b 会与真实值不符（例如设置 3 本、调速器当下只跑 1 本）。
+            val effectiveBooks = if (AdaptiveDownloadTuner.enabled) {
+                AdaptiveDownloadTuner.currentBooks.coerceIn(1, SMART_MAX_BOOK_CONCURRENCY)
+            } else {
+                bookConcurrency
+            }
+            val smartTag = if (AdaptiveDownloadTuner.enabled) " [智能调速生效]" else " [智能调速已关闭]"
             Log.i(
                 TAG,
-                "并发设置：全局图片 $i 个请求同时发出" +
-                    "（不限单本；同时下 $b 本共享这 $i 个名额）" +
-                    " 当前在飞 ${nativeDownloader.inFlightImages}"
+                "并发设置：全局图片 $i 个请求同时发出（不限单本；同时下 $effectiveBooks 本共享这 $i 个名额，" +
+                    "用户设置 $b 本）$smartTag 当前在飞 ${nativeDownloader.inFlightImages}"
             )
         }
     }
@@ -252,21 +309,70 @@ class DownloadManager(
     }
 
     /**
-     * 手动重下（下载管理「重新下载」/ JM 号直达）。`force = true`：
+     * 手动重下（下载管理卡片「重新下载」）。`force = true`：
      * 若该书正在下载，**先取消当前任务再重新入队**（旧实现会被去重挡住 = 点了没反应）。
      */
-    suspend fun redownload(albumId: Int) = enqueue(albumId, force = true)
+    suspend fun redownload(albumId: Int) = withContext(Dispatchers.IO) {
+        // JM-10：用户手动重下 = 明确恢复意图，清除停止标记、重置重试计数、撤销待执行的自动重试，
+        // 否则旧的延时 Job 可能在手动重下后再次入队，造成重复下载。
+        clearManualStop(albumId)
+        // JM-12：先摘出并等旧任务完全收尾，再入新队列。否则旧任务迟到的 finally
+        // 可能清掉新任务的 forcedRuns，取消回调也可能把新进度覆盖成旧状态。
+        val oldJob = synchronized(dispatchLock) { active.remove(albumId) }
+        if (oldJob != null) {
+            oldJob.cancel()
+            oldJob.join()
+        }
+        // 旧任务的 finally 若看到 FAILED 可能刚排上自动重试；现在用户已明确手动重下，
+        // 再清一次，避免 5 秒后新旧两条入队链相撞。
+        clearManualStop(albumId)
+        // 清掉上次 FAILED/PAUSED 的进度状态与错误原因，避免界面在新任务启动前
+        // 读到旧终态并把 DB 误纠正回 FAILED。
+        nativeDownloader.markStatus(albumId, "QUEUED")
+        enqueue(albumId, force = true)
+    }
+
+    /**
+     * 用户从失败 / 暂停状态手动继续（JM-12）：保留断点续传，不强制取消正在跑的任务，
+     * 但必须清掉暂停/取消时留下的停止标记与重试计数，否则本次失败后不会再自动续传。
+     */
+    fun clearManualStop(albumId: Int) {
+        userStopped.remove(albumId)
+        autoRetryAttempts.remove(albumId)
+        cancelAutoRetry(albumId)
+    }
 
     /**
      * 整本下载到本地书架目录。
      *
      * v2.0 起本函数**只负责入队并立即返回**（真正的下载由调度器启动）——
      * 保持 suspend 签名是为了兼容现有调用方（`JmRepository` 透传、各 ViewModel
-     * 的 `scope.launch { repo.downloadAlbum(id) }`），它们全是 fire-and-forget，
-     * 不依赖本函数挂起到下载完成。
+     * 的 `scope.launch { repo.downloadAlbum(id) }`）；本函数只挂起到「受理入队」，
+     * 不等待整本下载完成。返回 [DownloadStartResult.ALREADY_DONE] 时不会产生队列任务。
      */
-    suspend fun downloadAlbum(albumId: Int) {
+    suspend fun downloadAlbum(albumId: Int): DownloadStartResult = withContext(Dispatchers.IO) {
+        // enqueue 的 DB 判空在异步 launch 里；这里先查一次，让 UI 能即时提示「已完成」。
+        // 真正入队时仍有第二道幂等闸，两处任意一道生效都不会重复回源。
+        val row = runCatching { downloadDao.get(albumId) }.getOrNull()
+        if (row?.status == "DONE" && isAlbumContentPresent(albumId)) {
+            logEvent(albumId, "跳过下载：JM 号入口提交时已完成且本地内容完整")
+            return@withContext DownloadStartResult.ALREADY_DONE
+        }
+        // 暂停态不在 enqueue 的「可覆盖为 QUEUED」分支里；先把 DB 与进度文件
+        // 同时改回排队，否则调度期间界面仍显示暂停，轮询也会按 PAUSED 丢弃进度。
+        if (row?.status == NativeAlbumDownloader.STATUS_PAUSED) {
+            markStatus(albumId, "QUEUED")
+        }
+        clearManualStop(albumId)
         enqueue(albumId)
+        DownloadStartResult.QUEUED
+    }
+
+    /** 是否已完成且本地确有章节目录（剪贴板过滤重复候选 / UI 提示用）。 */
+    suspend fun isDownloadComplete(albumId: Int): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            downloadDao.get(albumId)?.status == "DONE" && isAlbumContentPresent(albumId)
+        }.getOrDefault(false)
     }
 
     /**
@@ -283,6 +389,9 @@ class DownloadManager(
         // 会和旧任务的迟到 finally 交错，dispatch 的 `active.containsKey → continue`
         // 把已 poll 的同一本书**直接丢弃** → 书落入「QUEUED 记录但不在任何队列」的
         // limbo（界面永远显示「排队中（队列第 N 位）」）。
+        // 标记必须无条件打上：强制重下最常见的场景恰恰是「这本书状态是 DONE」，
+        // 那时 active 里没有它、走不到下面的分支，判据稍后就会把它当已完成跳过。
+        if (force) forcedRuns[albumId] = true
         synchronized(dispatchLock) {
             if (active.containsKey(albumId)) {
                 if (!force) {
@@ -305,9 +414,21 @@ class DownloadManager(
         // 迟到的 QUEUED 写会把已经 DOWNLOADING、甚至已 DONE 的记录覆盖回「排队中」
         // （幽灵排队：界面显示排队中，实际在下或已下完）。放进同一个 launch 里保序。
         scope.launch {
+            var alreadyDone = false
             runCatching {
                 val cur = downloadDao.get(albumId)
-                if (cur == null || cur.status == "DONE" || cur.status == "FAILED") {
+                // ── 幂等：已完成且内容还在 → 不产生任何任务 ──────────────
+                // 同一本书的下载入口有好几个（列表页 / 详情页 / 批量导入 / 启动恢复），
+                // 用户重复点、或两个入口撞在一起都很常见。若不拦，每次都会重新回源
+                // 拉一遍章节清单（单本 30 章 = 30 次 RTT），然后逐张跳过 —— 纯粹的空转。
+                // force（手动「重新下载」）例外：那是明确的「再来一次」。
+                if (!force && cur?.status == "DONE" && isAlbumContentPresent(albumId)) {
+                    alreadyDone = true
+                } else if (cur == null || cur.status == "DONE" || cur.status == "FAILED" ||
+                    cur.status == NativeAlbumDownloader.STATUS_PAUSED
+                ) {
+                    // 断点续传保留 done/total/bytes，只把旧终态与错误原因清掉。
+                    nativeDownloader.markStatus(albumId, "QUEUED")
                     downloadDao.upsert(
                         Download(
                             bookId = albumId,
@@ -316,6 +437,14 @@ class DownloadManager(
                         )
                     )
                 }
+            }
+            if (alreadyDone) {
+                // 它已经在上面的 synchronized 块里被放进 pending 了，这里必须摘掉 ——
+                // 否则调度器会把它当普通任务启动，等于白跑一遍预热。
+                synchronized(dispatchLock) { pending.remove(albumId) }
+                logEvent(albumId, "跳过入队：已完成且本地内容完整")
+                Log.i(TAG, "入队跳过：$albumId 已完成且本地内容完整")
+                return@launch
             }
             dispatch()
         }
@@ -346,7 +475,7 @@ class DownloadManager(
                 active[id] = job
                 Log.i(
                     TAG,
-                    "调度：$id 开始下载（active=${active.size}/$bookConcurrency，" +
+                    "调度：$id 开始下载（active=${active.size}/$cap，" +
                         "排队 ${pending.size} 本）"
                 )
             }
@@ -375,6 +504,7 @@ class DownloadManager(
             // 一路逃出本协程就会连带取消整个 scope（见 scope 处注释）。
             // 在这里落 FAILED、腾位，调度器与其它书不受影响。
             Log.e(TAG, "下载任务异常收官：$albumId", e)
+            logEvent(albumId, "❌ 任务异常收官：${e.message ?: e.javaClass.simpleName}")
             runCatching {
                 downloadDao.upsert(
                     Download(bookId = albumId, status = "FAILED", createdAt = System.currentTimeMillis())
@@ -385,12 +515,77 @@ class DownloadManager(
             // 互斥，否则 dispatch 可能 poll 到「刚取消又入队」的同一本书并丢弃它。
             synchronized(dispatchLock) {
                 active.remove(albumId, self)
+                forcedRuns.remove(albumId)
                 dispatch()
+            }
+            // JM-10：任务收官后统一判定 —— 成功清重试计数；失败则调度 5s 后自动续传。
+            // 放在 finally（而非各失败分支）是为了覆盖所有失败落点：详情失败、
+            // Outcome.Failed、落库异常、Throwable 收官，一处收口不遗漏。
+            val finalStatus = runCatching { downloadDao.get(albumId)?.status }.getOrNull()
+            if (finalStatus == "DONE") {
+                autoRetryAttempts.remove(albumId)
+                userStopped.remove(albumId)
+            } else if (finalStatus == "FAILED") {
+                scheduleAutoRetry(albumId)
             }
         }
     }
 
+    /**
+     * JM-10：失败后自动重试（5 秒后重新入队，断点续传，不从头下）。
+     *
+     * 设计要点：
+     * - 只重试 "retryable"（网络类）失败；进度文件标 "fatal"（404/410/鉴权）的直接放弃 —— 换域名也没用。
+     * - 连续重试有上限 [MAX_AUTO_RETRY]，防线路整体故障时无限空转；用户手动重下会重置计数。
+     * - 用户主动取消/暂停/删除会撤销待执行重试（见 cancelAutoRetry / userStopped），不与用户意图打架。
+     * - 延时结束再二次确认仍是 FAILED（期间可能已手动重下成功），避免重复入队。
+     */
+    private fun scheduleAutoRetry(albumId: Int) {
+        if (autoRetryJobs.containsKey(albumId)) return   // 已排定，不重复
+        if (albumId in userStopped) return                // 用户主动停过
+        val attempt = (autoRetryAttempts[albumId] ?: 0) + 1
+        if (attempt > MAX_AUTO_RETRY) {
+            Log.w(TAG, "自动重试已达上限（$MAX_AUTO_RETRY 次）：$albumId，停止")
+            logEvent(albumId, "⏹ 自动重试 $MAX_AUTO_RETRY 次仍失败，停止（可手动重试）")
+            return
+        }
+        autoRetryAttempts[albumId] = attempt
+        val job = scope.launch {
+            try {
+                delay(AUTO_RETRY_DELAY_MS)
+                if (albumId in userStopped) return@launch
+                val cur = runCatching { downloadDao.get(albumId) }.getOrNull()
+                if (cur?.status != "FAILED") return@launch   // 期间已手动重下/成功
+                // fatal 失败不重试：换域名也没用，如实停在 FAILED 让用户看到原因
+                val prog = runCatching { getDownloadProgress(albumId) }.getOrNull()
+                if (prog?.errorKind == "fatal") {
+                    Log.w(TAG, "失败性质 fatal，不自动重试：$albumId（${prog.error}）")
+                    logEvent(albumId, "⏹ 失败为 fatal（${prog.error}），不自动重试")
+                    return@launch
+                }
+                Log.i(TAG, "自动重试 $attempt/$MAX_AUTO_RETRY：$albumId（5s 后断点续传）")
+                logEvent(albumId, "↻ 失败后 5s 自动重试（第 $attempt 次）")
+                enqueue(albumId, force = true)
+            } finally {
+                autoRetryJobs.remove(albumId)
+            }
+        }
+        autoRetryJobs[albumId] = job
+    }
+
+    /** 撤销某书待执行的自动重试（用户取消/暂停/删除时调用）。 */
+    private fun cancelAutoRetry(albumId: Int) {
+        autoRetryJobs.remove(albumId)?.cancel()
+    }
+
     private suspend fun downloadAlbumInternal(albumId: Int) {
+        // 幂等第二道闸：即便有别的路径绕过 enqueue 直接拉起本任务（启动恢复、
+        // 强制重下的迟到调用），已完成的书也不再回源确认章节清单 —— 那只是纯等待。
+        val forced = forcedRuns.remove(albumId) == true
+        if (!forced && isAlbumContentPresent(albumId) && downloadDao.get(albumId)?.status == "DONE") {
+            logEvent(albumId, "跳过下载：已完成且本地内容完整")
+            return
+        }
         downloadDao.upsert(
             Download(bookId = albumId, status = "DOWNLOADING", createdAt = System.currentTimeMillis())
         )
@@ -400,6 +595,7 @@ class DownloadManager(
             val detail = runCatching { JmApiClient.albumDetail(albumId) }.getOrNull()
             if (detail == null) {
                 Log.w("DownloadManager", "下载中止：详情获取失败（$albumId），接口可能不可用")
+                logEvent(albumId, "❌ 下载中止：详情获取失败（接口可能不可用）")
                 runCatching {
                     downloadDao.upsert(Download(bookId = albumId, status = "FAILED", createdAt = System.currentTimeMillis()))
                 }
@@ -408,6 +604,7 @@ class DownloadManager(
             when (val r = nativeDownloader.download(albumId, File(saveDir), detail.second, detail.first)) {
                 is NativeAlbumDownloader.Outcome.Success -> {
                     Log.i("DownloadManager", "原生下载成功：$albumId，共 ${r.images} 张 / ${r.chapters} 章")
+                    logEvent(albumId, "落库开始：${r.chapters} 章 / ${r.images} 张")
                     // ⚠️ savedDir 必须是 `{root}/{albumId}`（与 Python 版一致）——
                     // 传根目录会让书里记录的路径少一层，表现为"下载完但打不开"。
                     finishDownload(albumId, File(saveDir, albumId.toString()).absolutePath, r.chapters, detail.first, detail.second)
@@ -416,6 +613,8 @@ class DownloadManager(
                 is NativeAlbumDownloader.Outcome.Failed -> {
                     // 不再回退：如实标失败，让用户在下载管理里看到并可重试
                     Log.w("DownloadManager", "下载失败：${r.reason}")
+                    // 原因同时进统一日志：进度文件会被下次重下覆盖，日志才是可追溯的那份
+                    logEvent(albumId, "❌ 下载失败：${r.reason}")
                     runCatching { downloadDao.upsert(Download(bookId = albumId, status = "FAILED", createdAt = System.currentTimeMillis())) }
                     return
                 }
@@ -521,6 +720,19 @@ class DownloadManager(
      * 但 Kotlin 侧落库被协程取消/异常跳过，导致 DB 仍停在 DOWNLOADING → 下载管理误显示「下载中」。
      * 由下载管理轮询循环与 downloadAlbum 异常分支调用，让已完成/失败的下载自动纠正为正确状态。
      */
+    /**
+     * 改写下载状态（用户暂停 / 界面判定中断），**同时写进度文件与 DB 行**。
+     *
+     * 只写 DB 是不够的：`resumePendingDownloads()` 的续传真源是 `.jm_progress` 目录下的 json
+     * （DB 行可能被「清空下载记录」删掉），所以暂停必须落进进度文件才跨进程有效；
+     * 反过来只写文件也不够：下载管理列表读的是 DB 行。两处都写，才是一致状态。
+     */
+    suspend fun markStatus(albumId: Int, status: String, error: String = "") =
+        withContext(Dispatchers.IO) {
+            nativeDownloader.markStatus(albumId, status, error)
+            reconcileDownloadStatus(albumId, status)
+        }
+
     suspend fun reconcileDownloadStatus(albumId: Int, status: String) {
         val dl = downloadDao.get(albumId) ?: return
         if (dl.status == status) return
@@ -556,14 +768,26 @@ class DownloadManager(
      *   · 在排队中 → 直接从队列移除（QUEUED 记录留在 DB，由「清空记录」清理）。
      */
     suspend fun cancelDownload(albumId: Int) {
+        // JM-10：用户主动取消/暂停 → 撤销待执行的自动重试并打停止标记，
+        // 否则 5s 后自动重试会把用户刚停的任务又拉起来（"点了没用"）。
+        cancelAutoRetry(albumId)
+        userStopped.add(albumId)
         val job = active.remove(albumId)
+        val how = when {
+            job != null -> "终止协程"
+            pending.remove(albumId) -> "从排队队列移除"
+            else -> "任务不在队列中（可能已完成）"
+        }
+        Log.i(TAG, "取消下载 $albumId：$how")
+        // 用户主动取消是排障时必须能区分的一类"失败" —— 不记的话，
+        // 事后只能看到"下到 137/800 就没了"，分不清是他自己停的还是崩的。
+        logEvent(albumId, "⏸ 取消下载：$how")
         if (job != null) {
-            Log.i(TAG, "取消下载 $albumId：终止协程")
             job.cancel()
-        } else if (pending.remove(albumId)) {
-            Log.i(TAG, "取消下载 $albumId：从排队队列移除")
-        } else {
-            Log.i(TAG, "取消下载 $albumId：任务不在队列中（可能已完成）")
+            // JM-12：等取消收尾真正结束再返回。下载器的 CancellationException 分支会把
+            // 进度写成 DOWNLOADING；若调用方（暂停）紧接着写 PAUSED 而这里不等待，
+            // 两个写入顺序反过来就会把 PAUSED 覆盖掉，导致重启后又被自动续传。
+            runCatching { job.join() }
         }
     }
 
@@ -574,6 +798,9 @@ class DownloadManager(
      * 3) 删除 DB 记录（级联 chapters / downloads / read_progress / book）。
      */
     suspend fun cancelAndDeleteDownload(albumId: Int, cascadeRemove: suspend (Int) -> Unit) {
+        // JM-10：删除内容 = 明确停止，撤销待执行的自动重试并打标记
+        cancelAutoRetry(albumId)
+        userStopped.add(albumId)
         // 1) 取消下载任务并**等它真正退出**再删文件 ——
         //    旧实现 cancelDownload 是空的，删文件时下载协程还在跑，
         //    经常出现「删了又被写出半个文件」。现在 join 保证退出后再动手。
@@ -589,6 +816,9 @@ class DownloadManager(
             if (albumDir.exists()) albumDir.deleteRecursively()
             val progFile = File(saveDir, ".jm_progress" + File.separator + "$albumId.json")
             if (progFile.exists()) progFile.delete()
+            // 顺手清掉别处遗留的 `.part`（超过 30 分钟的才算垃圾）：
+            // 被取消的下载常常留下半张临时文件，不清就会一直占着空间。
+            runCatching { nativeDownloader.sweepTempFiles() }
             // v1.9.2：统一下载日志是**全局共享**的，不随单本书删除（保留完整历史供排查）
         }
         // 3) 删除 DB 记录（级联清理，避免孤儿数据）
@@ -610,11 +840,17 @@ class DownloadManager(
      * 否则「上一轮已经是 DONE」会立刻返回假完成。
      */
     suspend fun awaitCompletion(albumId: Int, timeoutMs: Long = 30 * 60_000L): Boolean {
+        // 普通入口发现「已完成且内容完整」时不会再入队，也就没有 QUEUED/DOWNLOADING
+        // 前兆可观察；先查一次，立即返回，避免调用方白等到超时。
+        if (isDownloadComplete(albumId)) return true
         var started = false
         val terminal = withTimeoutOrNull(timeoutMs) {
             downloadDao.observeAll()
                 .map { list -> list.firstOrNull { it.bookId == albumId }?.status }
                 .first { st ->
+                    // 必须先看到 QUEUED/DOWNLOADING 再认终态：重新下载时 Flow 的第一帧
+                    // 可能还是上一轮的 DONE。内容完整的「直接跳过」已在函数开头返回，
+                    // 这里不要再做目录 IO（Flow 收集可能在主线程）。
                     if (st == "QUEUED" || st == "DOWNLOADING") started = true
                     started && (st == "DONE" || st == "FAILED")
                 }
@@ -630,8 +866,8 @@ class DownloadManager(
 
     /**
      * 读取某本漫画的实时下载进度（图片级）。
-     * 进度由 Python 每完成一张图落盘到 saveDir/.jm_progress/{albumId}.json，
-     * 此处直接读文件，避免与「阻塞式整本下载」并发调用 Python 抢 GIL 导致读不到实时数据。
+     * 进度由 NativeAlbumDownloader 每完成一张图落盘到 saveDir/.jm_progress/{albumId}.json，
+     * 此处直接读文件，实时反映原生下载器的写入进度。
      * speed 由调用方（ViewModel 轮询）按两次轮询间的字节增量估算。
      */
     suspend fun getDownloadProgress(albumId: Int): DownloadProgress = withContext(Dispatchers.IO) {
@@ -639,15 +875,38 @@ class DownloadManager(
         if (!file.exists()) return@withContext DownloadProgress("NOT_FOUND", 0, 0, 0, 0f, 0L)
         runCatching {
             val root = JSONObject(file.readText())
+            val done = root.optInt("done", 0)
+            val total = root.optInt("total", 0)
+            val bytes = root.optLong("bytes", 0)
             DownloadProgress(
                 status = root.optString("status", "NOT_FOUND"),
-                done = root.optInt("done", 0),
-                total = root.optInt("total", 0),
-                bytes = root.optLong("bytes", 0),
-                speed = 0f,
-                mtime = file.lastModified()
+                done = done,
+                total = total,
+                bytes = bytes,
+                // 速度走 SpeedMeter 的平滑值：本函数每 500ms~1s 被轮询一次，
+                // 若各调用方自己按"两次轮询差值"算，节奏不同就会得到互相矛盾的数字。
+                speed = DownloadSpeed.forBook(albumId).smoothedBps(),
+                mtime = file.lastModified(),
+                etaSec = root.optLong("etaSec", -1L),
+                error = root.optString("error", ""),
+                errorKind = root.optString("errorKind", ""),
+                estTotalBytes = estimateAlbumTotalBytes(bytes, done, total),
+                chapters = root.optInt("chapters", 0),
+                chaptersTotal = root.optInt("chaptersTotal", 0)
             )
         }.getOrDefault(DownloadProgress("NOT_FOUND", 0, 0, 0, 0f, 0L))
+    }
+
+    /**
+     * 整本总字节估值：已下字节 +（已下平均页大小 × 剩余页数）。
+     *
+     * done<=0 时返回 0 —— 一张都还没下完，平均值没有意义，宁可不显示「约 0 MB」。
+     * 不同章节的图大小差异会让估算轻微失真，所以界面文案一律写「约」。
+     */
+    private fun estimateAlbumTotalBytes(bytes: Long, done: Int, total: Int): Long {
+        if (done <= 0 || total <= 0 || bytes <= 0L) return 0L
+        val perImage = bytes / done
+        return bytes + perImage * (total - done).coerceAtLeast(0)
     }
 
     // ── v1.18.0：运行时看门狗已移除 ────────────────────────────────
@@ -694,11 +953,21 @@ class DownloadManager(
             // 而**进度文件 `.jm_progress/{albumId}.json` 才是"下到哪了"的真源**，
             // 它一定在磁盘上。改为：扫目录里所有 `status != DONE` 且 `done < total` 的 id。
             val byProgress = scanUnfinishedFromProgressFiles()
-            val byDb = runCatching { downloadDao.observeAll().first() }
-                .getOrDefault(emptyList())
+            val allRows = runCatching { downloadDao.observeAll().first() }.getOrDefault(emptyList())
+            val byDb = allRows
                 .filter { it.status == "DOWNLOADING" || it.status == "QUEUED" }
                 .map { it.bookId }
-            val pending = (byProgress + byDb).distinct().filter { it > 0 }
+            // 第二道暂停判据：旧版本暂停时只写了 DB（进度文件还是 DOWNLOADING），
+            // 光靠扫进度文件会把它们当未完成续上。两道都看，暂停状态才跨版本可靠。
+            val pausedIds = allRows
+                .filter { it.status == NativeAlbumDownloader.STATUS_PAUSED }
+                .map { it.bookId }
+                .toSet()
+            val pending = (byProgress + byDb).distinct().filter { it > 0 && it !in pausedIds }
+            // 启动时扫一遍临时文件：上次进程被杀会留下大量 `.part`，
+            // 它们既占空间又会让续传误以为"已经有内容"。只清超过 30 分钟的，
+            // 免得把另一个进程（多进程/多实例）正在写的文件删掉。
+            runCatching { nativeDownloader.sweepTempFiles() }
             if (pending.isEmpty()) return@launch
             Log.i("DownloadManager", "恢复未完成下载：${pending.size} 本（进度文件 ${byProgress.size} + DB ${byDb.size}）")
             enqueueAlbums(pending)
@@ -724,15 +993,52 @@ class DownloadManager(
                 val st = o.optString("status")
                 val done = o.optInt("done", 0)
                 val total = o.optInt("total", 0)
-                st != "DONE" && st != "NOT_FOUND" && total > 0 && done < total
+                // PAUSED 不续传：用户按过暂停，重启 App 不能自作主张接着下。
+                st != "DONE" && st != "NOT_FOUND" && st != NativeAlbumDownloader.STATUS_PAUSED &&
+                    total > 0 && done < total
             }.getOrDefault(false)
             if (ok) out.add(id)
         }
         return out
     }
 
+    // ════════════════════════════════════════════════════════════════
+    // 下载目录与去重判据
+    // ════════════════════════════════════════════════════════════════
+
+    /** 下载落盘目录 `{saveDir}/{albumId}`（与历史目录结构保持一致，不能加层）。 */
+    private fun albumDirOf(albumId: Int): File = File(saveDir, albumId.toString())
+
+    /**
+     * 本地内容是否还在：目录存在且至少有一个章节目录。
+     *
+     * 判据刻意**不依赖进度文件**：用户可以在下载管理里清空记录（不删文件），
+     * 也能手动删掉 `.jm_progress`，但目录本身才是"内容还在"的硬证据。
+     * 只做一到两次 `listFiles`，调用点都在 IO 协程里。
+     */
+    private fun isAlbumContentPresent(albumId: Int): Boolean {
+        val dir = albumDirOf(albumId)
+        if (!dir.isDirectory) return false
+        return dir.listFiles()?.any { it.isDirectory } == true
+    }
+
+    /**
+     * 写统一下载日志（DownloadEventLog）。
+     *
+     * 刻意包一层：日志是排障的旁路，写失败绝不能影响下载本身，
+     * 也免得每个调用点都写一遍 runCatching。
+     */
+    private fun logEvent(albumId: Int, message: String) {
+        runCatching { DownloadEventLog.event(File(saveDir), albumId, message) }
+    }
+
     private companion object {
         const val TAG = "DownloadManager"
+
+        /** JM-10：失败后自动重试的延时（5 秒，用户要求）。 */
+        const val AUTO_RETRY_DELAY_MS = 5_000L
+        /** JM-10：连续自动重试上限，防线路整体故障时无限空转。 */
+        const val MAX_AUTO_RETRY = 3
 
         /** 书本级并发默认值。 */
         const val DEFAULT_BOOK_CONCURRENCY = 2

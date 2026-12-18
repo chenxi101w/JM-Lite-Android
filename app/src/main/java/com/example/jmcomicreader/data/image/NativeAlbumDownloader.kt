@@ -2,12 +2,14 @@ package com.example.jmreader.data.image
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.StatFs
 import android.util.Log
 import com.example.jmreader.data.api.JmApiClient
 import com.example.jmreader.data.local.Book
 import com.example.jmreader.data.local.Chapter
 import com.example.jmreader.data.log.DownloadEventLog
 import com.example.jmreader.util.JmDebug
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -22,6 +24,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -87,6 +91,13 @@ internal class NativeAlbumDownloader(
     val bytes: Long,
     /** v2.1.7：瞬时速度（字节/秒），由 SpeedMeter 统一给出 */
     val speedBps: Float = 0f,
+    /**
+     * 预计剩余秒数（v2.2.0）。-1 = 还算不出来（刚起步）。
+     *
+     * 只按「本次真正新下的页」估算，续传基准里那些早就在磁盘上的页不计入分母 ——
+     * 否则一开跑就会算出「还剩 3 秒」，然后在剩下的几十分钟里一直显示 3 秒。
+     */
+    val etaSec: Long = -1L,
 )
 
     /** 下载结果。 */
@@ -114,6 +125,11 @@ internal class NativeAlbumDownloader(
         // v1.7.5：进度计数器改成原子类型 —— 并发下载时每张图完成都要推一次进度
         val done = AtomicInteger(0)
         val bytes = AtomicLong(0L)
+        // ── v2.2.0：ETA 用的「本次新增页数 / 首次出字节时刻」──────────────
+        // 续传时 done 的基准可能已经是 700/800，用 done 算速率会把 ETA 压成几秒；
+        // 只有本次真正新下的页才代表当前网速。
+        val runNewPages = AtomicInteger(0)
+        val runStartMs = AtomicLong(0L)
 
         // ── 统一下载日志 `{saveDir}/.jm_progress/download_log.txt` ──────────
         // 一个文件装所有书，每行带 `[#{albumId}]` 标记（同一本书的行自然连续，
@@ -164,11 +180,31 @@ internal class NativeAlbumDownloader(
                 return@withContext Outcome.Failed("未取到任何章节的图片列表（/chapter 返回为空）")
             }
 
+            // ── v2.2.0：落盘前的两项体检 ─────────────────────────────────
+            // ① 残留 .part：上次进程被杀留下的续传资产。半小时内它是资产（能接着下），
+            //    更久的必然是废弃任务 —— 留着只会让「关于」里的占用越算越大；
+            // ② 剩余空间：不预检的后果不是"慢慢失败"，而是下到一半 ENOSPC，
+            //    任务标失败、半个 .part 还占着地方，用户重试依旧失败且看不懂原因。
+            val albumRootForPrep = File(saveRoot, albumId.toString())
+            sweepStaleParts(albumRootForPrep)
+            ensureDiskSpace(albumRootForPrep, totalImages)
+
             // v1.7.5：进度计数器改成原子类型 —— 并发下载时每张图完成都要推一次进度
             // （done / bytes 已提到 try 外，供上面的每秒速度采样协程读取）
             // v1.8.5：改成线程安全队列 —— 原来是非同步的 ArrayList，
             // 12 路并发写 `+=` 可能丢项甚至抛异常（结构性修改）。
             val failures = java.util.concurrent.ConcurrentLinkedQueue<String>()
+            // ── v2.2.0：失败原因分类 ─────────────────────────────────────
+            // 「可重试」（IO/超时/5xx）与「不可重试」（404/410/鉴权）分开记：
+            // 前者的正确处置是退避后再来一次，后者再试一万次也不会变成成功 ——
+            // 两者混成一条「下载失败」，用户既看不懂也做不出正确决定。
+            val fatalFailures = AtomicInteger(0)
+            val recordFailure = { j: ImgJob, e: Throwable ->
+                val retryable = (e as? ImageFetchException)?.retryable ?: true
+                if (!retryable) fatalFailures.incrementAndGet()
+                val kind = if (retryable) "可重试" else "不可重试"
+                failures.add("[" + kind + "] " + j.name + "：" + (e.message ?: e.javaClass.simpleName))
+            }
 
             // ── v1.7.3 自愈：老版本写的图可能是「错误解扰」的，需要整本重下 ──
             // `{albumId}/.jm_ver` 记录写出这些图片的「解扰算法版本」。
@@ -219,6 +255,15 @@ internal class NativeAlbumDownloader(
             // 慢图只拖住它自己那一路，其余路继续吃带宽。
             val albumRoot = File(saveRoot, albumId.toString())
             val jobs = ArrayList<ImgJob>(totalImages)
+
+            // ── 章节级进度 ────────────────────────────────────────────────
+            // 下载是「跨章统一并发池」，没有"当前在第几章"这种串行概念，
+            // 能如实报告的只有「已完成 x/N 章」（本章的页全部到齐才算完）。
+            // 用户对整本进度的直觉就是章节数：只给"图片 137/800"他还得自己心算。
+            val totalChapters = plans.size
+            val chaptersDone = AtomicInteger(0)
+            val chapterRemaining = java.util.concurrent.ConcurrentHashMap<Int, AtomicInteger>()
+
             for (plan in plans) {
                 // ⚠️ 目录结构必须与 Python 版完全一致：`{saveDir}/{albumId}/{sort:03d}/`
                 // （见 jm_bridge.download_album：`album_dir = os.path.join(save_dir, str(album_id))`）。
@@ -238,6 +283,7 @@ internal class NativeAlbumDownloader(
                 val vParam = extractV(plan.detail.dataOriginal0).ifEmpty {
                     (System.currentTimeMillis() / 1000).toString()
                 }
+                var missingInChapter = 0
                 for (name in plan.detail.pageArr) {
                     // 断点续传：已下载过（.webp 或 .jpg 都认），不联网、进度已在基准里
                     if (!needRedo && existingImage(dir, name) != null) continue
@@ -251,7 +297,12 @@ internal class NativeAlbumDownloader(
                         vParam = vParam,
                         scrambleId = plan.detail.scrambleId,
                     )
+                    missingInChapter++
                 }
+                // 本章一张不缺（续传时最常见）→ 直接算完成；否则记下还差几张，
+                // 每成功一张减一，减到 0 就多一章完成。
+                if (missingInChapter == 0) chaptersDone.incrementAndGet()
+                else chapterRemaining[plan.ref.id] = AtomicInteger(missingInChapter)
             }
 
             val dlT0 = System.currentTimeMillis()
@@ -286,37 +337,32 @@ internal class NativeAlbumDownloader(
                             // 叠加解扰闸门只有 3 路 → 有效并发被压到 3，吞吐直接掉到 1/4。
                             // 现在网络位只覆盖真正的网络请求，解扰不再拖住后面排队的图。
 val t0 = System.currentTimeMillis()
-                                var raw: ByteArray? = null
                                 var usedHost = ""
+                                var fetchErr: Throwable? = null
                                 try {
-                                    acquireImgSlot()
-                                    try {
-                                        val r = fetchRaw(job.photoId, job.name, job.domain, job.vParam)
-                                        raw = r.first
-                                        usedHost = r.second
-                                    } finally {
-                                        releaseImgSlot()          // ★ 关键：取图一结束就放开网络位
-                                    }
+                                    // 取图自带「指数退避 + 抖动」重试；并发位只在真正发请求时占用，
+                                    // 且由本方法内部 acquire/release（取图一结束立刻归还）。
+                                    val r = fetchToPartWithRetry(job, albumId)
+                                    usedHost = r.second
+                                } catch (e: CancellationException) {
+                                    throw e                       // 取消是正常路径，不能计成失败
                                 } catch (e: Exception) {
-                                failures.add("${job.name}：${e.message ?: e.javaClass.simpleName}")
-                                Log.w(TAG, "图片下载失败 photo=${job.photoId} name=${job.name}", e)
-                            }
-                            if (raw == null) return@async
-                            val fetchMs = System.currentTimeMillis() - t0
+                                    fetchErr = e
+                                }
+                                if (fetchErr != null) {
+                                    recordFailure(job, fetchErr)
+                                    Log.w(TAG, "图片下载失败 photo=${job.photoId} name=${job.name}", fetchErr)
+                                    return@async
+                                }
+                                val fetchMs = System.currentTimeMillis() - t0
 
                             // ── 阶段②：解扰 + 写盘 —— 只受解扰闸门约束，不占网络并发位 ──
                             val got = try {
-                                writeImage(
-                                    photoId = job.photoId,
-                                    name = job.name,
-                                    scrambleId = job.scrambleId,
-                                    target = job.target,
-                                    raw = raw,
-                                    fetchMs = fetchMs,
-                                    usedHost = usedHost,
-                                )
+                                writeImage(job = job, fetchMs = fetchMs, usedHost = usedHost)
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: Exception) {
-                                failures.add("${job.name}：${e.message ?: e.javaClass.simpleName}")
+                                recordFailure(job, e)
                                 Log.w(TAG, "图片处理失败 photo=${job.photoId} name=${job.name}", e)
                                 0L
                             }
@@ -325,8 +371,17 @@ val t0 = System.currentTimeMillis()
                             }
                             if (got > 0L) {
                                 done.incrementAndGet()
+                                // 本章剩余张数减一；减到 0 = 这一章下完（原子递减，24 路并发不会数漏）
+                                val leftInChapter = chapterRemaining[job.photoId]?.decrementAndGet()
+                                if (leftInChapter != null && leftInChapter == 0) {
+                                    chaptersDone.incrementAndGet()
+                                }
                                 bytes.addAndGet(got)
                                 com.example.jmreader.data.repository.DownloadSpeed.add(albumId, got)
+                                // ETA 只统计「本次新下的页」：续传基准里那些早就在磁盘上的页
+                                // 不代表当前网速，算进去会让 ETA 从第一秒起就失真。
+                                runNewPages.incrementAndGet()
+                                runStartMs.compareAndSet(0L, System.currentTimeMillis())
                                 // v1.8.1：每秒落一次盘，界面数字才连续（CAS 保证同一秒只有一个协程写）
                                 val nowMs = System.currentTimeMillis()
                                 val prevMs = lastProgWrite.get()
@@ -335,7 +390,13 @@ val t0 = System.currentTimeMillis()
                                 ) {
                                     writeProgress(
                                         albumId, "DOWNLOADING",
-                                        done.get(), totalImages, bytes.get()
+                                        done.get(), totalImages, bytes.get(),
+                                        etaSec = etaSeconds(
+                                            totalImages, done.get(),
+                                            runNewPages.get(), runStartMs.get()
+                                        ),
+                                        chapters = chaptersDone.get(),
+                                        chaptersTotal = totalChapters
                                     )
                                 }
                                 // v1.7.5：**每张图完成就推一次进度** ——
@@ -346,7 +407,11 @@ val t0 = System.currentTimeMillis()
                                     Progress(
                                         done.get(), totalImages, bytes.get(),
                                         com.example.jmreader.data.repository.DownloadSpeed
-                                            .forBook(albumId).smoothedBps()
+                                            .forBook(albumId).smoothedBps(),
+                                        etaSec = etaSeconds(
+                                            totalImages, done.get(),
+                                            runNewPages.get(), runStartMs.get()
+                                        )
                                     )
                                 )
                             }
@@ -372,7 +437,10 @@ val t0 = System.currentTimeMillis()
                     }.forEach { it.await() }
                 }
             }
-            writeProgress(albumId, "DOWNLOADING", done.get(), totalImages, bytes.get())
+            writeProgress(
+                albumId, "DOWNLOADING", done.get(), totalImages, bytes.get(), etaSec = 0L,
+                chapters = chaptersDone.get(), chaptersTotal = totalChapters
+            )
             JmDebug.i(TAG) {
                 "整本图片阶段结束：$albumId，${jobs.size} 张待下 / 共 $totalImages 张，" +
                     "耗时 ${System.currentTimeMillis() - dlT0}ms，累计 ${done.get()}/$totalImages"
@@ -387,7 +455,12 @@ val t0 = System.currentTimeMillis()
             }
 
             if (failures.isEmpty()) {
-                writeProgress(albumId, "DONE", done.get(), totalImages, bytes.get())
+                // 全部成功：残留 .part 一律清掉（此刻它们只可能是"下完忘了删"的垃圾）
+                runCatching { sweepStaleParts(albumRoot, 0L) }
+                writeProgress(
+                        albumId, "DONE", done.get(), totalImages, bytes.get(), etaSec = 0L,
+                        chapters = chaptersDone.get(), chaptersTotal = totalChapters
+                    )
                 // 完成摘要：平均 / 峰值速度（触发型日志的最后一条，App 内可查）
                 runCatching {
                     val totalSec = ((System.currentTimeMillis() - dlT0) / 1000).coerceAtLeast(1)
@@ -419,7 +492,10 @@ val t0 = System.currentTimeMillis()
                         "部分图片失败（${failures.size}/$totalImages），仍按成功处理：" +
                             failures.take(2).joinToString("；")
                     )
-                    writeProgress(albumId, "DONE", done.get(), totalImages, bytes.get())
+                    writeProgress(
+                        albumId, "DONE", done.get(), totalImages, bytes.get(), etaSec = 0L,
+                        chapters = chaptersDone.get(), chaptersTotal = totalChapters
+                    )
                     DownloadEventLog.event(
                         saveDir, albumId,
                         "⚠️ 完成（缺页）：${downloaded}/$totalImages 张成功，${failures.size} 张失败（≤5% 按成功处理），" +
@@ -427,23 +503,47 @@ val t0 = System.currentTimeMillis()
                     )
                     Outcome.Success(chapters = plans.size, images = downloaded)
                 } else {
-                    writeProgress(albumId, "FAILED", done.get(), totalImages, bytes.get())
+                    // 失败原因写进进度文件 —— 下载管理只读这一个文件，
+                    // 不落进去的话用户永远只看到一句「下载失败」。
+                    writeProgress(
+                        albumId, "FAILED", done.get(), totalImages, bytes.get(), etaSec = 0L,
+                        error = "共 " + failures.size + "/" + totalImages + " 张失败，例如：" +
+                            failures.take(2).joinToString("；"),
+                        errorKind = if (fatalFailures.get() > 0) "fatal" else "retryable",
+                        chapters = chaptersDone.get(),
+                        chaptersTotal = totalChapters
+                    )
                     DownloadEventLog.event(
                         saveDir, albumId,
                         "❌ 失败：${downloaded}/$totalImages 张成功，${failures.size} 张失败（>5%），" +
                             "例如：${failures.take(2).joinToString("；")}"
                     )
+                    val kind = if (fatalFailures.get() > 0)
+                        "其中 ${fatalFailures.get()} 张是源站已删除/鉴权失败（重试无用）"
+                    else "均为网络/服务端临时错误（可重试）"
                     Outcome.Failed(
-                        "共 ${failures.size}/${totalImages} 张失败，例如：" +
+                        "共 ${failures.size}/${totalImages} 张失败，$kind，例如：" +
                             failures.take(2).joinToString("；")
                     )
                 }
             }
+        } catch (e: CancellationException) {
+            // 取消不是失败：进度文件保持 DOWNLOADING（下次启动按"未完成"续传），
+            // 只是把原因写清楚，方便用户明白"是我自己停的"。
+            writeProgress(albumId, "DOWNLOADING", done.get(), 0, bytes.get(), error = "已取消")
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "整本下载异常", e)
-            writeProgress(albumId, "FAILED", 0, 0, 0L)
-            DownloadEventLog.event(saveDir, albumId, "❌ 异常中断：${e.message ?: e.javaClass.simpleName}")
-            Outcome.Failed(e.message ?: "下载失败")
+            val msg = e.message ?: e.javaClass.simpleName
+            // 这里必须落 error：像"存储空间不足"这种判定好的原因，
+            // 若只写进 logcat，用户端就只剩一句"下载失败"。
+            writeProgress(
+                albumId, "FAILED", done.get(), 0, bytes.get(),
+                error = msg,
+                errorKind = if ((e as? ImageFetchException)?.retryable == false) "fatal" else "retryable"
+            )
+            DownloadEventLog.event(saveDir, albumId, "❌ 异常中断：$msg")
+            Outcome.Failed(msg)
         }
         } finally {
             // ★ 必须显式取消采样器 —— 它是 withContext 的子协程，
@@ -451,6 +551,9 @@ val t0 = System.currentTimeMillis()
             //   （真机 2026-10-08 抓到：下载完成 2 分钟后还在每秒打 0.000）。
             speedSampler.cancel()
             com.example.jmreader.data.repository.AdaptiveDownloadTuner.onBookFinished(albumId)
+            // 必须摘掉本本的在飞计数：perBookLimit 是按 bookInFlight.size 均分名额的，
+            // 留着旧条目会让后续每次下载都被"实际上早已结束的书"摊薄。
+            bookInFlight.remove(albumId)
         }
     }
 
@@ -551,6 +654,142 @@ val t0 = System.currentTimeMillis()
 
     /** 下载并按需还原单张图片，返回落盘字节数。 */
     /**
+     * 单张图的取图失败，带「能否重试」的判定（v2.2.0）。
+     *
+     * 为什么必须区分：IO/超时/5xx 值得退避后再来一次；404/410/鉴权失败
+     * 再试一万次也不会变成成功。混为一谈的代价是 —— 一个死链占住并发位、
+     * 拖长整本的完成时间，最后只留一句用户看不懂的「下载失败」。
+     */
+    private class ImageFetchException(
+        val retryable: Boolean,
+        val httpCode: Int,
+        override val message: String,
+    ) : Exception(message)
+
+    /** 图片临时文件：与目标同目录，保证改名是同盘原子操作。 */
+    private fun partFileOf(target: File): File = File(target.parentFile, target.name + PART_SUFFIX)
+
+    /**
+     * 原子改名（同目录 rename），失败再退化为「复制 + 删源」。
+     *
+     * 为什么不直接写目标文件：写到一半被杀时磁盘上会留下**半张图**，
+     * 阅读器把它当坏页、下次续传又把它当「已完成」—— 一次意外就永久坏一页。
+     */
+    private fun atomicMove(src: File, dst: File): Boolean {
+        if (!src.isFile) return false
+        runCatching { if (dst.exists() && dst.absolutePath != src.absolutePath) dst.delete() }
+        if (src.renameTo(dst)) return true
+        return runCatching {
+            src.inputStream().use { ins -> dst.outputStream().use { ins.copyTo(it) } }
+            src.delete()
+        }.getOrDefault(false)
+    }
+
+    /** 解析 `Content-Range: bytes 100-199/1234` 的总长；`*` 或没有时返回 -1。 */
+    private fun parseContentRangeTotal(value: String): Long {
+        val slash = value.lastIndexOf('/')
+        if (slash < 0) return -1L
+        return value.substring(slash + 1).trim().toLongOrNull() ?: -1L
+    }
+
+    /**
+     * 落盘内容是否明显「不是图片」（典型是限流页/维护页的 HTML、JSON）。
+     *
+     * 只拦最典型的三种前缀：源站偶尔会返回不带标准魔数的变体图片，
+     * 误判成坏文件会让整本永远缺页 —— 那个代价远大于偶尔放过一张坏图。
+     */
+    private fun isLikelyErrorPayload(f: File): Boolean {
+        return runCatching {
+            if (f.length() < MIN_IMAGE_BYTES) return true
+            val head = ByteArray(16)
+            val n = f.inputStream().use { it.read(head) }
+            if (n <= 0) return true
+            var i = 0
+            while (i < n && (head[i] == 32.toByte() || head[i] == 10.toByte() ||
+                    head[i] == 13.toByte() || head[i] == 9.toByte())
+            ) i++
+            if (i >= n) return true
+            head[i] == 60.toByte() || head[i] == 123.toByte() || head[i] == 91.toByte()
+        }.getOrDefault(false)
+    }
+
+    /**
+     * 第 [attempt] 次重试前的等待（秒级以下的毫秒数）：指数退避 + 抖动（v2.2.0）。
+     *
+     * 抖动是必须的：一批图往往同时超时，若按完全相同的节奏重试，
+     * 会在同一瞬间再次打向同一台 CDN —— 退避形同虚设，还更容易被源站针对性限流。
+     */
+    private fun backoffMs(attempt: Int): Long {
+        val base = (BACKOFF_BASE_MS shl (attempt - 1).coerceIn(0, 5)).coerceAtMost(BACKOFF_MAX_MS)
+        val jitter = (base * JITTER_RATIO * (Math.random() * 2 - 1)).toLong()
+        return (base + jitter).coerceAtLeast(50L)
+    }
+
+    /**
+     * 剩余时间的粗估（秒）；-1 = 还估不出来。
+     *
+     * 分子分母都用「本次新下的页 / 本次耗时」：续传时 done 里可能有几百页
+     * 早就在磁盘上，拿它算速率会得出「还剩 3 秒」这种一眼假的数字。
+     */
+    private fun etaSeconds(total: Int, done: Int, newPages: Int, startMs: Long): Long {
+        if (total <= 0 || done >= total) return 0L
+        if (newPages <= 0 || startMs <= 0L) return -1L
+        val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+        val perPage = elapsed.toDouble() / newPages
+        val left = (total - done).coerceAtLeast(0)
+        return (left * perPage / 1000.0).toLong().coerceAtLeast(0L)
+    }
+
+    /**
+     * 落盘前确认空间够用（v2.2.0）。
+     *
+     * 不预检时最坏形态是「跑到 80% 才 ENOSPC」：任务标失败、半个 .part 占着空间、
+     * 用户重试依旧失败，而界面只有一句「下载失败」。这里提前说清需要多少、只剩多少。
+     */
+    private fun ensureDiskSpace(albumRoot: File, totalImages: Int) {
+        runCatching { albumRoot.mkdirs() }
+        val free = runCatching { StatFs(albumRoot.absolutePath).availableBytes }.getOrNull() ?: return
+        val need = totalImages.toLong() * EST_IMAGE_BYTES + DISK_RESERVE_BYTES
+        if (free < need) {
+            throw ImageFetchException(
+                false, 0,
+                "存储空间不足：预计需要 " + (need / 1048576L) + "MB（含 " +
+                    (DISK_RESERVE_BYTES / 1048576L) + "MB 余量），当前可用 " + (free / 1048576L) + "MB"
+            )
+        }
+    }
+
+    /**
+     * 清理目录下「已经不可能再用上」的 .part（v2.2.0——幂等，可反复调用）。
+     *
+     * 判据是**修改时间**而不是内容：刚被杀进程留下的 .part 是续传资产
+     * （几分钟内就能接着下），躺了半小时没动过的必然是废弃任务 ——
+     * 留着只会在设置页的「占用」里越算越大。
+     */
+    private fun sweepStaleParts(root: File, olderThanMs: Long = STALE_PART_MS) {
+        if (!root.isDirectory) return
+        val now = System.currentTimeMillis()
+        var removed = 0
+        var freed = 0L
+        runCatching {
+            root.walkTopDown()
+                .filter { it.isFile && it.name.endsWith(PART_SUFFIX) }
+                .forEach { f ->
+                    if (now - f.lastModified() >= olderThanMs) {
+                        freed += f.length()
+                        if (f.delete()) removed++
+                    }
+                }
+        }
+        if (removed > 0) {
+            Log.i(TAG, "清理临时文件：" + root.name + " 移除 " + removed + " 个 .part，释放 " + (freed / 1024L) + "KB")
+        }
+    }
+
+    /** 供 DownloadManager 在「启动恢复」时清扫全局 .part（幂等）。 */
+    fun sweepTempFiles(olderThanMs: Long = STALE_PART_MS) = sweepStaleParts(saveDir, olderThanMs)
+
+    /**
      * 找到该页**实际落盘**的图片文件（v1.7.6 新增）。
      *
      * 为什么需要它：接口 `pageArr` 给的文件名是 `.webp`，但**需要解扰的图会被写成 `.jpg`**
@@ -619,20 +858,20 @@ val t0 = System.currentTimeMillis()
          *
          * 正确值由调用方从 [ImgJob.photoId] 传入。
          */
-        photoId: Int,
-        name: String,
-        scrambleId: Int,
-        target: File,
-        raw: ByteArray,
+        job: ImgJob,
         fetchMs: Long,
         usedHost: String,
     ): Long {
+        // v2.2.0：落盘前先确认 .part 真的在。取图阶段成功但 .part 被外部清掉时，
+        // 这里失败比"写出一张 0 字节图"好得多 —— 后者会被当成已完成，永久占位。
+        val part = partFileOf(job.target)
+        if (!part.isFile || part.length() <= 0L) throw IOException("临时文件缺失：" + part.name)
         // 加扰图需要还原：num 由 (scramble_id, photo_id, 文件名 stem) 三者共同决定
-        val num = ImageScrambler.getNum(scrambleId, photoId, name)
+        val num = ImageScrambler.getNum(job.scrambleId, job.photoId, job.name)
         // v1.8.4：原来这里每张图都无条件打一条 Log.i —— 789 张就是 789 次同步
         // logd 写入，在 12 路并发下 logd 串行成瓶颈。改为只在 verbose 下打。
         JmDebug.i(TAG) {
-            "解扰判定 photo=$photoId scrambleId=$scrambleId name=$name → num=$num（取图 ${fetchMs}ms）"
+            "解扰判定 photo=${job.photoId} scrambleId=${job.scrambleId} name=${job.name} → num=$num（取图 ${fetchMs}ms）"
         }
         // v1.8.7：这里原本还有「慢域名惩罚」（fetchMs ≥ 15s 就换域名）。
         // 已移除 —— 它与新的「随机分散」策略冲突：分散本身就是把负载摊到 6 个 CDN 上，
@@ -653,18 +892,24 @@ val t0 = System.currentTimeMillis()
         // 修法：**按实际写出的格式决定扩展名** ——
         //  - 需要解扰（num>0）→ 输出 JPEG，文件名换成 `.jpg`
         //  - 不需要解扰（num<=0）→ 原样透传（本来就是接口给的格式，扩展名保持）
-        val actualFile: File = if (num > 0) {
-            val jpg = File(target.parentFile, target.nameWithoutExtension + ".jpg")
+        return if (num > 0) {
+            // 解扰只能整张做（解码 → 换序 → 重编码），所以读完 .part 再写 .tmp，
+            // 最后由 .tmp 原子改名成 .jpg —— 阅读器不会看到问号图，重下也不会重名。
+            val raw = part.readBytes()
             val out = descrambleJpeg(raw, num)
-            jpg.outputStream().use { it.write(out) }
+            val jpg = File(job.target.parentFile, job.target.nameWithoutExtension + ".jpg")
+            val tmp = File(job.target.parentFile, jpg.name + TMP_SUFFIX)
+            tmp.outputStream().use { it.write(out) }
+            if (!atomicMove(tmp, jpg)) throw IOException("重命名失败：" + jpg.name)
+            runCatching { part.delete() }
             // 旧文件名（错的 .webp）删掉，避免阅读器扫到
-            if (target.exists() && target.absolutePath != jpg.absolutePath) target.delete()
-            jpg
+            if (job.target.exists() && job.target.absolutePath != jpg.absolutePath) job.target.delete()
+            jpg.length()
         } else {
-            target.outputStream().use { it.write(raw) }
-            target
+            // 不需要解扰 → 内容就是接口给的格式，.part 直接改名（省一次整图读 + 写）
+            if (!atomicMove(part, job.target)) throw IOException("重命名失败：" + job.target.name)
+            job.target.length()
         }
-        return if (actualFile.isFile) actualFile.length() else raw.size.toLong()
     }
 
     /**
@@ -685,12 +930,40 @@ val t0 = System.currentTimeMillis()
      *
      * 这样既拿到了"负载分散"，又不会反复踩死域名。
      */
-    private fun fetchRaw(
-        photoId: Int,
-        name: String,
-        domain: String,
-        vParam: String,
-    ): Pair<ByteArray, String> {
+    private suspend fun fetchToPartWithRetry(job: ImgJob, albumId: Int): Pair<Long, String> {
+        var lastErr: ImageFetchException? = null
+        for (attempt in 0 until MAX_IMAGE_ATTEMPTS) {
+            if (attempt > 0) {
+                // 指数退避 + 抖动：同时失败的一整批图如果按同一节奏重试，
+                // 会在同一毫秒再次撞上同一台 CDN —— 那等于没退避，只是把尖峰挪了两秒。
+                delay(backoffMs(attempt))
+            }
+            var acquired = false
+            try {
+                // ⚠️ 并发位必须「先占、后取、finally 归」：
+                // 旧写法先 acquire 再进 try，若恰在两者之间被取消，许可就永远漏掉
+                // （v2.0 之前的 Semaphore 泄漏事故同一类病因）。
+                acquireImgSlot(albumId)
+                acquired = true
+                return fetchToPart(job, partFileOf(job.target))
+            } catch (e: ImageFetchException) {
+                lastErr = e
+                if (!e.retryable) throw e
+                JmDebug.w(TAG) {
+                    "取图重试 " + (attempt + 1) + "/" + MAX_IMAGE_ATTEMPTS +
+                        " photo=" + job.photoId + "：" + e.message
+                }
+            } finally {
+                if (acquired) releaseImgSlot(albumId)
+            }
+        }
+        throw lastErr ?: ImageFetchException(true, 0, "取图失败（重试次数用尽）")
+    }
+    private fun fetchToPart(job: ImgJob, part: File): Pair<Long, String> {
+        val photoId = job.photoId
+        val name = job.name
+        val domain = job.domain
+        val vParam = job.vParam
         val candidates = if (domain.isNotBlank()) {
             (listOf(domain) + JmApiClient.IMAGE_DOMAINS).distinct()
         } else {
@@ -713,38 +986,112 @@ val t0 = System.currentTimeMillis()
         }
         val plan = healthy.ifEmpty { plan0 }
 
-        var lastErr: Throwable? = null
-        for ((i, host) in plan.withIndex()) {
+        var lastErr: ImageFetchException? = null
+        for (host in plan) {
+            // 每次换域名都重读 .part 长度：上一家可能刚把它删掉（长度不一致）或写长了
+            val have = if (part.isFile) part.length() else 0L
             val url = buildString {
                 append("https://").append(host)
                 append("/media/photos/").append(photoId).append('/').append(name)
                 if (vParam.isNotEmpty()) append("?v=").append(vParam)
             }
-            val r = runCatching {
-                http.newCall(
-                    Request.Builder()
-                        .url(url)
-                        .header("User-Agent", USER_AGENT)
-                        // JM 的图片校验 Referer —— jmcomic 把它写死为 18comic.vip
-                        .header("Referer", REFERER)
-                        .build()
-                ).execute().use { resp ->
-                    if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                    resp.body?.bytes() ?: error("空响应体")
-                }
-            }
             val idx = JmApiClient.IMAGE_DOMAINS.indexOf(host)
-            val bytes = r.getOrNull()
-            if (bytes != null && bytes.isNotEmpty()) {
+            try {
+                val len = fetchToPartOnce(url, part, have)
+                if (len <= 0L) throw ImageFetchException(true, 0, "空响应体")
+                // 只有在「按整张长度也说得过去」时才闻内容：模型里 <512B 一律算可疑，
+                // 但续传刚追加了几百字节的 .part 也是这个尺寸 —— 直接判坏会删掉进度、
+                // 每次重试都从头再来，反而更慢。
+                if (len >= MIN_IMAGE_BYTES && isLikelyErrorPayload(part)) {
+                    // 200 也可能是「限流页 / 维护页」——按图片解码出来就是一堆坏像素，
+                    // 与其污染书架，不如当场丢弃重试。
+                    part.delete()
+                    throw ImageFetchException(true, 200, "内容不是图片（疑似错误页）")
+                }
                 if (idx >= 0) markDomainOk(idx)
-                return bytes to host
+                return len to host
+            } catch (e: ImageFetchException) {
+                lastErr = e
+                if (idx >= 0) markDomainFail(idx, e)
+                if (!e.retryable) throw e
+                // 回退日志降级为 verbose —— 并发分散后容易刷屏
+                JmDebug.w(TAG) { "图片域名 " + host + " 失败（photo=" + photoId + "）：" + e.message }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // 取消/超时是控制流，不是"这张图失败" —— 包成可重试异常会把取消吞掉，
+                // 表现为"点了取消还在下"。
+                throw e
+            } catch (e: Exception) {
+                val wrapped = ImageFetchException(true, 0, e.message ?: e.javaClass.simpleName)
+                lastErr = wrapped
+                if (idx >= 0) markDomainFail(idx, e)
+                JmDebug.w(TAG) { "图片域名 " + host + " 异常（photo=" + photoId + "）：" + wrapped.message }
             }
-            lastErr = r.exceptionOrNull()
-            if (idx >= 0) markDomainFail(idx, lastErr)
-            // 回退日志降级为 verbose —— 并发分散后容易刷屏
-            JmDebug.w(TAG) { "图片域名 $host 失败（photo=$photoId）：${lastErr?.message}" }
         }
-        throw lastErr ?: IllegalStateException("所有图片域名都不可用")
+        throw lastErr ?: ImageFetchException(true, 0, "所有图片域名都不可用")
+    }
+
+    /**
+     * 对**单个域名**发一次请求（可能带 Range），把结果落到 [part]。
+     *
+     * @param have 本地已有字节数；> 0 时带 `Range: bytes=have-`，服务端回 206 就只传增量
+     * @return 落盘后 .part 的总字节数
+     */
+    private fun fetchToPartOnce(url: String, part: File, have: Long): Long {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            // JM 的图片校验 Referer —— jmcomic 把它写死为 18comic.vip
+            .header("Referer", REFERER)
+            .apply { if (have > 0L) header("Range", "bytes=" + have + "-") }
+            .build()
+        return http.newCall(req).execute().use { resp ->
+            val code = resp.code
+            part.parentFile?.mkdirs()
+            when {
+                // ── 服务端支持续传：只传剩下的部分，追加到 .part 尾部 ──
+                code == 206 -> {
+                    FileOutputStream(part, true).use { out ->
+                        resp.body?.byteStream()?.copyTo(out) ?: error("空响应体")
+                    }
+                    val total = parseContentRangeTotal(resp.header("Content-Range") ?: "")
+                    val len = part.length()
+                    if (total > 0L && len != total) {
+                        // 长度对不上 = .part 本身是脏的（上次写到一半被杀）。
+                        // 继续追加只会得到一张永远解不开的图 → 整张丢掉重来。
+                        part.delete()
+                        throw ImageFetchException(true, code, "续传长度不一致：$len/$total")
+                    }
+                    return@use len
+                }
+                // ── 服务端忽略 Range（或不支持 206）→ 回退整张重下 ──
+                code == 200 -> {
+                    FileOutputStream(part, false).use { out ->
+                        resp.body?.byteStream()?.copyTo(out) ?: error("空响应体")
+                    }
+                    val len = part.length()
+                    val expect = resp.body?.contentLength() ?: -1L
+                    if (expect > 0L && len != expect) {
+                        part.delete()
+                        throw ImageFetchException(true, code, "长度不一致：$len/$expect")
+                    }
+                    return@use len
+                }
+                // ── Range 越界：源站换了图 / .part 比源文件还长 → 删掉从头下 ──
+                code == 416 -> {
+                    part.delete()
+                    throw ImageFetchException(true, code, "HTTP 416（Range 越界，改为整张下载）")
+                }
+                // ── 限流：**降速重试**，不是失败 ──
+                // 把 429/403 当成「这张图坏了」会让整本缺页；源站真实语义是
+                // 「你太快了」，正确处置是全局降并发 + 退避，等窗口过去再继续。
+                code == 429 || code == 403 -> {
+                    onServerThrottle(code, resp.header("Retry-After")?.toLongOrNull() ?: 0L)
+                    throw ImageFetchException(true, code, "HTTP $code（限流，降速后重试）")
+                }
+                code in 500..599 -> throw ImageFetchException(true, code, "HTTP $code（服务端错误）")
+                else -> throw ImageFetchException(false, code, "HTTP $code（不可重试）")
+            }
+        }
     }
 
     /**
@@ -873,19 +1220,42 @@ val t0 = System.currentTimeMillis()
      * 写入进度文件（与 Python 侧 `jm_bridge._write_progress_file` 同格式同路径）。
      * 卡死检测靠 `mtime` 判断"长时间无更新"，因此每张图后都要写一次。
      */
-    private fun writeProgress(albumId: Int, status: String, done: Int, total: Int, bytes: Long) {
+    private fun writeProgress(
+        albumId: Int,
+        status: String,
+        done: Int,
+        total: Int,
+        bytes: Long,
+        /** >0 = 预计剩余秒数；0 = 已到终态不再显示；-1 = 还算不出来（刚起步，样本不足）。
+         *  进度文件是下载管理**唯一**的读取源，ETA 不落盘就只能靠界面自己瞎猜。 */
+        etaSec: Long = -1L,
+        /** 失败/取消的可读原因。空串 = 无错误（不要写进 JSON，避免残留旧错误）。 */
+        error: String = "",
+        /** 失败性质："fatal"（换了域名重试也没用，如 404/410/鉴权）或 "retryable"。 */
+        errorKind: String = "",
+        /** 已完成章节数（0 = 还不知道）。章节级进度比图片数更接近用户对整本的直觉。 */
+        chapters: Int = 0,
+        /** 总章节数（0 = 还没排到章节清单，界面据此判断要不要显示「章节 x/y」）。 */
+        chaptersTotal: Int = 0,
+    ) {
         runCatching {
             val dir = File(saveDir, ".jm_progress")
             if (!dir.isDirectory && !dir.mkdirs()) return
             val f = File(dir, "$albumId.json")
-            f.writeText(
-                org.json.JSONObject()
-                    .put("status", status)
-                    .put("done", done)
-                    .put("total", total)
-                    .put("bytes", bytes)
-                    .toString()
-            )
+            val o = org.json.JSONObject()
+                .put("status", status)
+                .put("done", done)
+                .put("total", total)
+                .put("bytes", bytes)
+                .put("etaSec", etaSec)
+                .put("mtime", System.currentTimeMillis())
+                .put("chapters", chapters)
+                .put("chaptersTotal", chaptersTotal)
+            // 错误字段只在真有错误时写：进度文件每次整体重写，
+            // 无条件写空串会把"上一轮失败原因"和"这一轮正常"混在一起，读方无法区分。
+            if (error.isNotEmpty()) o.put("error", error)
+            if (errorKind.isNotEmpty()) o.put("errorKind", errorKind)
+            f.writeText(o.toString())
             // v1.7.3：整本完成后盖「解扰算法版本」章，供下次判断是否需要自愈重下
             if (status == "DONE") {
                 runCatching {
@@ -896,7 +1266,37 @@ val t0 = System.currentTimeMillis()
         }.onFailure { Log.w(TAG, "写进度文件失败", it) }
     }
 
+    /**
+     * 外部改写进度文件的状态（用户暂停 / 界面判定中断）。
+     *
+     * 为什么外部要能动这个文件：`.jm_progress/{id}.json` 是「下到哪了」的唯一真源，
+     * `DownloadManager.resumePendingDownloads()` 只认它（downloads 行可能被用户清空）。于是：
+     *   · 「暂停」若只写 DB —— 杀进程重启后进度文件仍是 DOWNLOADING 且 done<total，
+     *     会被当成未完成任务自动续传，暂停等于白按；
+     *   · 「10 分钟无进展」这类界面侧判定，原因也只有落进这个文件才读得回来
+     *     （downloads 表刻意没有 error 列，不为一句提示再赌一次表迁移）。
+     *
+     * 只改状态类字段，done/total/bytes 原样保留 —— 断点续传全靠它们。
+     * 文件不存在时什么都不做：预取阶段还没写过进度，DB 行足以表达状态。
+     */
+    fun markStatus(albumId: Int, status: String, error: String = "", errorKind: String = "") {
+        runCatching {
+            val f = File(File(saveDir, ".jm_progress"), "$albumId.json")
+            if (!f.exists()) return
+            val o = org.json.JSONObject(f.readText())
+            o.put("status", status)
+            o.put("etaSec", 0L)          // 已停下的任务不该再显示倒计时
+            o.put("mtime", System.currentTimeMillis())
+            if (error.isNotEmpty()) o.put("error", error) else o.remove("error")
+            if (errorKind.isNotEmpty()) o.put("errorKind", errorKind) else o.remove("errorKind")
+            f.writeText(o.toString())
+        }.onFailure { Log.w(TAG, "改写进度状态失败", it) }
+    }
+
     internal companion object {   // v1.7.9：internal 以便 DownloadManager 读取并发常量
+        /** 用户暂停：只存在于进度文件与 downloads 行，下载引擎本身不认识这个状态。 */
+        const val STATUS_PAUSED = "PAUSED"
+
         const val TAG = "NativeAlbumDl"
 
         /**
@@ -926,6 +1326,51 @@ val t0 = System.currentTimeMillis()
 
         /** 图片级并发**上限**（设置页最大只能选到它）。对齐官方 30。 */
         const val MAX_IMAGE_CONCURRENCY = 128
+
+        // ── v2.2.0：断点续传 / 退避 / 限流 / 存储的调参面 ──────────────
+
+        /** 单张图**取图**的最大尝试次数（整张重下，不含解扰失败）。3 次约覆盖 2s+4s 的退避。 */
+        const val MAX_IMAGE_ATTEMPTS = 3
+
+        /** 退避基数：第 n 次重试等 base × 2^(n-1)（400ms → 800ms → 1.6s…，封顶 8s）。 */
+        const val BACKOFF_BASE_MS = 400L
+        const val BACKOFF_MAX_MS = 8_000L
+
+        /** 抖动比例 ±30%：避免同一批失败图在同一毫秒再次撞向同一台 CDN。 */
+        const val JITTER_RATIO = 0.3
+
+        /** 半张图的临时文件后缀；与目标同目录，保证改名是同盘原子操作。 */
+        const val PART_SUFFIX = ".part"
+
+        /** 解扰后的中间文件后缀（同样靠改名落定，避免半张图被读到）。 */
+        const val TMP_SUFFIX = ".tmp"
+
+        /** 超过这个年龄的 .part 视为废弃任务（续传价值按分钟计，不按天计）。 */
+        const val STALE_PART_MS = 30 * 60_000L
+
+        /** 预留空间：任何时刻都给系统留出可写余量，否则日志/DB 写入也会开始报错。 */
+        const val DISK_RESERVE_BYTES = 64L * 1024 * 1024
+
+        /** 单页大小的**保守**估计（实际多为 200KB~1MB，宁高勿低才拦得住 ENOSPC）。 */
+        const val EST_IMAGE_BYTES = 1_500_000L
+
+        /** 小于它的响应体一律当坏数据（16 字节是探测魔数所需的最小长度）。 */
+        const val MIN_IMAGE_BYTES = 512L
+
+        /** 429/403 之后软上限维持多久（取 Retry-After 与它的较大值）。 */
+        const val THROTTLE_HOLD_MS = 20_000L
+
+        /** 软上限的下限：再低就等于串行了，弱网也没有收益。 */
+        const val MIN_THROTTLE_LIMIT = 4
+
+        /** 限流日志节流：24 路并发可能同时收到 429，不节流就是刷屏。 */
+        const val THROTTLE_LOG_INTERVAL_MS = 30_000L
+
+        /** 令牌等待轮询间隔（15ms ≈ 66 次/秒，满载时开销可忽略）。 */
+        const val TOKEN_POLL_MS = 15L
+
+        /** 多本并行时每本至少保底的名额：低于它就等于这本轮空转。 */
+        const val MIN_PER_BOOK_IMAGES = 4
 
         /**
          * v1.8.7 之前的默认值（v1.7.9 起的 6）。
@@ -1065,21 +1510,90 @@ private val tokenLock = Any()
         Log.i(TAG, "全局图片并发上限 → $t（当前在飞 ${tokens.get()}）")
     }
 
-    /** 占一个全局图片下载名额。 */
-    private suspend fun acquireImgSlot() {
-        while (true) {
-            synchronized(tokenLock) {
-                if (tokens.get() < tokenLimit.get()) {
-                    tokens.incrementAndGet()
-                    return
-                }
-            }
-            delay(15)
+    // ── v2.2.0：每本书的在飞张数 ─────────────────────────────────────
+    // 只有全局名额时，先起跑的那本会把名额吃满，后入队的书一直拿不到位置，
+    // 界面上就是「排队里的书永远 0%」。按书限一份，才能真正多本并行。
+    private val bookInFlight = ConcurrentHashMap<Int, AtomicInteger>()
+
+    // ── v2.2.0：源站限流时的临时软上限 ───────────────────────────────
+    // tokenLimit 是**策略上限**（设置页 / 调速器给的）。429/403 说明这个上限对源站偏高，
+    // 于是再叠一层临时软上限：降 25%、维持一段时间、到期自动放开。
+    // 为什么不直接改 tokenLimit —— 那会把用户设置的档位冲掉，恢复时只能靠猜。
+    @Volatile private var throttleLimit = Int.MAX_VALUE
+    @Volatile private var throttleUntilMs = 0L
+    private var lastThrottleLogMs = 0L
+
+    /** 真正生效的全局图片并发 = min(策略上限, 限流软上限)。 */
+    private fun effectiveImageLimit(): Int {
+        if (throttleUntilMs <= System.currentTimeMillis()) {
+            throttleLimit = Int.MAX_VALUE
+            return tokenLimit.get()
+        }
+        return minOf(tokenLimit.get(), throttleLimit).coerceAtLeast(MIN_THROTTLE_LIMIT)
+    }
+
+    /**
+     * 源站回了 429/403：**降速**而不是把这张图判死（v2.2.0）。
+     *
+     * 同时通知调速器 —— 否则它每 2 秒看到吞吐回升就想把并发加回去，
+     * 一边降一边加，结果就是持续被限流、持续重试，速度反而更差。
+     */
+    private fun onServerThrottle(status: Int, retryAfterSec: Long) {
+        val now = System.currentTimeMillis()
+        synchronized(tokenLock) {
+            val base = effectiveImageLimit()
+            throttleLimit = (base * 3 / 4).coerceAtLeast(MIN_THROTTLE_LIMIT)
+            throttleUntilMs = now + maxOf(THROTTLE_HOLD_MS, retryAfterSec * 1000L)
+        }
+        runCatching {
+            com.example.jmreader.data.repository.AdaptiveDownloadTuner
+                .onThrottle(if (status == 429) "429" else "403")
+        }
+        if (now - lastThrottleLogMs >= THROTTLE_LOG_INTERVAL_MS) {
+            lastThrottleLogMs = now
+            Log.w(
+                TAG,
+                "源站限流 HTTP " + status + " → 全局图片并发软上限 " + throttleLimit +
+                    "，维持 " + ((throttleUntilMs - now) / 1000L) + "s 后自动放开"
+            )
         }
     }
 
-    /** 归还一个全局图片下载名额。 */
-    private fun releaseImgSlot() {
-        synchronized(tokenLock) { tokens.decrementAndGet() }
+    /**
+     * 每本书能同时用掉多少名额。
+     *
+     * 只有一本在跑时放开到全局上限（单本最需要并发：实测 24 并发 ≈ 681KB/s）；
+     * 多本并行时按本数均分，下限 [MIN_PER_BOOK_IMAGES] —— 保证每本都能推进，
+     * 而不是让一本独占全部带宽、其余本书停在 0%。
+     */
+    private fun perBookLimit(globalLimit: Int): Int {
+        val books = bookInFlight.size.coerceAtLeast(1)
+        if (books <= 1) return globalLimit
+        return (globalLimit / books).coerceAtLeast(MIN_PER_BOOK_IMAGES)
+    }
+
+    /** 占一个图片下载名额（同时受全局上限与该书上限约束）。 */
+    private suspend fun acquireImgSlot(albumId: Int) {
+        while (true) {
+            synchronized(tokenLock) {
+                val limit = effectiveImageLimit()
+                val mine = bookInFlight.getOrPut(albumId) { AtomicInteger(0) }
+                if (tokens.get() < limit && mine.get() < perBookLimit(limit)) {
+                    tokens.incrementAndGet()
+                    mine.incrementAndGet()
+                    return
+                }
+            }
+            delay(TOKEN_POLL_MS)
+        }
+    }
+
+    /** 归还名额。只在**确实占到**之后调用（调用方用 acquired 标记兜住取消路径）。 */
+    private fun releaseImgSlot(albumId: Int) {
+        synchronized(tokenLock) {
+            tokens.decrementAndGet()
+            val mine = bookInFlight[albumId]
+            if (mine != null && mine.decrementAndGet() <= 0) bookInFlight.remove(albumId)
+        }
     }
 }

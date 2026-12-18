@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>剪贴板下载 · 交互原型</title>
+<style>
+:root{--bg:#f6f7f9;--surface:#fff;--ink:#12141a;--sub:#5b6270;--line:#e3e6eb;--primary:#5546b8;--primary-soft:#e7e4fa;--danger:#ba1a1a;--ok:#287a56;--shadow:0 18px 60px #1b203026;--scrim:#0006;--stage:#dfe2e8;--on-primary:#fff}
+@@TOKENS_END@@
+*{box-sizing:border-box}body{margin:0;background:var(--stage);color:var(--ink);font-family:"Microsoft YaHei UI",sans-serif;display:flex;justify-content:center;padding:24px}
+#device{width:390px;height:844px;background:var(--bg);border-radius:28px;overflow:hidden;position:relative;box-shadow:var(--shadow)}
+#main{position:absolute;left:0;right:0;top:0;bottom:84px;overflow:auto;padding:18px 16px 28px}.top{display:flex;align-items:center;height:52px;gap:12px}.back{font-size:28px;width:40px}.title{font-size:20px;font-weight:700;flex:1}.h1{font-size:24px;font-weight:700;margin:14px 0 6px}.sub{font-size:14px;line-height:21px;color:var(--sub);margin:0 0 18px}.card{background:var(--surface);border-radius:16px;padding:16px;margin-bottom:14px}.card h2{font-size:17px;margin:0 0 12px}.modes{display:grid;gap:10px}.mode{display:flex;align-items:center;gap:12px;min-height:52px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-size:15px}.mode.on{background:var(--primary-soft);border-color:var(--primary)}.dot{width:18px;height:18px;border:2px solid var(--sub);border-radius:50%}.mode.on .dot{border:6px solid var(--primary)}.mode small{display:block;color:var(--sub);font-size:13px;margin-top:3px}
+label.field{display:block;font-size:14px;font-weight:600;margin:14px 0 8px}textarea{width:100%;height:92px;resize:none;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);color:var(--ink);font:14px/21px inherit}button{min-height:44px;border:0;border-radius:12px;padding:0 16px;font-size:15px;font-weight:600;font-family:inherit;cursor:pointer}.primary{background:var(--primary);color:var(--on-primary);width:100%;margin-top:12px}.secondary{background:var(--primary-soft);color:var(--primary)}.samples{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.sample{background:var(--surface);color:var(--sub);border:1px solid var(--line);min-height:40px;font-size:13px;padding:0 10px}.queue{display:grid;gap:10px}.item{display:flex;align-items:center;justify-content:space-between;font-size:15px;padding:12px 0;border-top:1px solid var(--line)}.item:first-child{border-top:0}.status{color:var(--primary);font-size:14px}.dockbar{position:absolute;left:12px;right:12px;bottom:12px;height:60px;background:var(--surface);border:1px solid var(--line);border-radius:20px;display:flex;align-items:center}.nav-item{flex:1;text-align:center;color:var(--sub);font-size:12px;min-height:44px;padding-top:12px}.nav-item.is-on{color:var(--primary);font-weight:700}.scrim{position:absolute;inset:0;background:var(--scrim);display:none;align-items:flex-end}.scrim.show{display:flex}.sheet{width:100%;background:var(--surface);border-radius:24px 24px 0 0;padding:22px 20px 28px}.sheet h2{font-size:21px;margin:0 0 8px}.sheet p{font-size:14px;line-height:21px;color:var(--sub);margin:0 0 16px}.ids{display:grid;gap:8px}.idrow{display:flex;align-items:center;gap:12px;min-height:52px;padding:12px;border:1px solid var(--line);border-radius:12px;font-size:17px;font-weight:700}.idrow input{width:20px;height:20px}.actions{display:flex;gap:10px;margin-top:18px}.actions button{flex:1}.toast{position:absolute;left:24px;right:24px;bottom:92px;background:var(--ink);color:var(--surface);border-radius:12px;padding:14px;text-align:center;font-size:14px;display:none}.toast.show{display:block}.privacy{font-size:13px;line-height:20px;color:var(--sub)}
+</style>
+</head>
+<body>
+<div id="device">
+  <div id="main">
+    <div class="top"><span class="back">‹</span><span class="title">下载设置</span></div>
+    <h1 class="h1">剪贴板下载</h1>
+    <p class="sub">复制 JM 号后切回 App，自动识别并加入下载队列。</p>
+    <section class="card">
+      <h2>识别方式</h2>
+      <div class="modes">
+        <div class="mode on" data-mode="smart"><span class="dot"></span><span>智能识别（推荐）<small>JM 号/链接直接下载，裸数字先确认</small></span></div>
+        <div class="mode" data-mode="ask"><span class="dot"></span><span>全部先确认<small>适合经常复制到无关数字的场景</small></span></div>
+        <div class="mode" data-mode="auto"><span class="dot"></span><span>全部直接下载<small>多个候选时仍要求勾选，避免误下</small></span></div>
+        <div class="mode" data-mode="off"><span class="dot"></span><span>关闭剪贴板识别</span></div>
+      </div>
+      <label class="field" for="clip">模拟剪贴板内容</label>
+      <textarea id="clip">@土豆: 1487216</textarea>
+      <div class="samples">
+        <button class="sample" data-sample="@土豆: 1487216">抖音文案</button>
+        <button class="sample" data-sample="JM1487216">JM 号</button>
+        <button class="sample" data-sample="https://jmcomic.com/album/1487216">JM 链接</button>
+        <button class="sample" data-sample="第 12 话 20261217">无关数字</button>
+      </div>
+      <button class="primary" id="resume">模拟切回 JM</button>
+    </section>
+    <section class="card">
+      <h2>下载队列</h2>
+      <div class="queue" id="queue"><div class="item"><span>JM1220561</span><span class="status">已完成</span></div></div>
+    </section>
+    <p class="privacy">只在 App 位于前台时读取一次；不保存原文，不后台监听。相同内容不重复询问。</p>
+  </div>
+  <div class="dockbar"><div class="nav-item">首页</div><div class="nav-item">书架</div><div class="nav-item is-on">设置</div></div>
+  <div class="scrim" id="scrim">
+    <div class="sheet">
+      <h2 id="dialogTitle">下载这个 JM 号？</h2>
+      <p id="dialogText">从剪贴板识别到 1 个编号</p>
+      <div class="ids" id="ids"></div>
+      <div class="actions"><button class="secondary" id="cancel">取消</button><button class="primary" id="confirm" style="margin-top:0">下载</button></div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+<script>
+/* 与 clipboard-rules.mjs 同步；file:// 下 ES module 会被浏览器拦截，故原型内联普通脚本 */
+function normalizeText(text){return String(text==null?'':text).normalize('NFKC').replace(/[０-９]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0))}
+function validId(raw){if(!/^\d{5,10}$/.test(raw))return null;const id=Number(raw);if(!Number.isSafeInteger(id)||id<=0||id>2147483647)return null;if(/^(?:19|20)\d{6}$/.test(raw)){const y=Number(raw.slice(0,4)),m=Number(raw.slice(4,6)),d=Number(raw.slice(6,8));if(y>=1900&&y<=2100&&m>=1&&m<=12&&d>=1&&d<=31)return null}return id}
+function isEpisodeContext(text,start,end){const before=text.slice(Math.max(0,start-3),start),after=text.slice(end,end+3);return /第\s*$/.test(before)&&/^\s*[话话章节回]/.test(after)||/(?:第|chapter|ch\.?)\s*$/i.test(before)||/^\s*(?:话|章节| chapter|ch\.?)\b/i.test(after)}
+function extractJmIds(input){const text=normalizeText(input).slice(0,20000);if(!text.trim())return{candidates:[],explicit:false,truncated:false};const found=new Map();const add=(raw,explicit)=>{const id=validId(raw);if(id!=null&&!found.has(id))found.set(id,{id,explicit})};const explicitPatterns=[/(?:https?:\/\/)?[^\s]*?\/album\/(\d{5,10})(?:[/?#\s]|$)/gi,/\bJM[\s\-_:：#]*(\d{5,10})\b/gi,/(?:JM|禁漫)\s*号\s*[:：]?\s*(\d{5,10})/gi];for(const re of explicitPatterns){for(const m of text.matchAll(re))add(m[1],true)}const explicit=[...found.values()];if(explicit.length)return{candidates:explicit.slice(0,5).map(x=>x.id),explicit:true,truncated:explicit.length>5};const bareRe=/(?<!\d)(\d{5,10})(?!\d)/g;for(const m of text.matchAll(bareRe)){const start=m.index||0,end=start+m[0].length;if(isEpisodeContext(text,start,end))continue;add(m[1],false)}const all=[...found.values()];return{candidates:all.slice(0,5).map(x=>x.id),explicit:false,truncated:all.length>5}}
+let mode='smart', pending=[];
+const $=s=>document.querySelector(s);
+function toast(text){$('#toast').textContent=text;$('#toast').classList.add('show');setTimeout(()=>$('#toast').classList.remove('show'),1800)}
+function enqueue(ids){for(const id of ids){if(document.querySelector(`[data-id="${id}"]`))continue;const row=document.createElement('div');row.className='item';row.dataset.id=id;row.innerHTML=`<span>JM${id}</span><span class="status">已加入队列</span>`;$('#queue').prepend(row)}toast(`已加入 ${ids.length} 个下载任务`)}
+function openDialog(ids){pending=ids;$('#ids').innerHTML=ids.map((id,i)=>`<label class="idrow"><input type="checkbox" value="${id}" ${i===0?'checked':''}>JM${id}</label>`).join('');$('#dialogTitle').textContent=ids.length>1?'选择要下载的编号':'下载这个 JM 号？';$('#dialogText').textContent=ids.length>1?'识别到多个候选，请勾选':'来自当前剪贴板，可取消';$('#scrim').classList.add('show')}
+function handle(){if(mode==='off')return;const result=extractJmIds($('#clip').value);if(!result.candidates.length){toast('没有识别到 JM 号');return}const direct=result.candidates.length===1&&(mode==='auto'||(mode==='smart'&&result.explicit));if(direct){enqueue(result.candidates)}else{openDialog(result.candidates)}}
+document.querySelectorAll('[data-mode]').forEach(el=>el.addEventListener('click',()=>{mode=el.dataset.mode;document.querySelectorAll('[data-mode]').forEach(x=>x.classList.toggle('on',x===el))}));
+document.querySelectorAll('[data-sample]').forEach(el=>el.addEventListener('click',()=>$('#clip').value=el.dataset.sample));
+$('#resume').addEventListener('click',handle);$('#cancel').addEventListener('click',()=>$('#scrim').classList.remove('show'));
+$('#confirm').addEventListener('click',()=>{const ids=[...document.querySelectorAll('#ids input:checked')].map(x=>Number(x.value));$('#scrim').classList.remove('show');if(ids.length)enqueue(ids);else toast('请至少选择一个编号')});
+window.__proto={extractJmIds,handle,mode:()=>mode};
+</script>
+</body></html>

@@ -1,0 +1,50 @@
+{
+  "file": "index.html",
+  "report": "ui-probe-report.json",
+  "orients": ["portrait"],
+  "themes": [null],
+  "tokensSentinel": "@@TOKENS_END@@",
+  "scrollers": ["#main"],
+  "global": {
+    "mainSel": "#main",
+    "dockSel": ".dockbar",
+    "navOnSel": ".nav-item.is-on",
+    "hitSel": "button,[data-act],a,input,select",
+    "deviceSel": "#device",
+    "minHit": 40,
+    "scrollTolerance": 1
+  },
+  "pages": [
+    { "id": "clipboard", "keyNodes": [".modes", "#clip", "#resume", "#queue", ".dockbar"] }
+  ],
+  "flows": [
+    {
+      "id": "F01-ask-confirm",
+      "script": "document.querySelector('[data-sample=\"@土豆: 1487216\"]').click(); document.querySelector('#resume').click(); await new Promise(r=>setTimeout(r,80)); const open=document.querySelector('#scrim').classList.contains('show'); const value=document.querySelector('#ids input')?.value; if(!open||value!=='1487216') return {ok:false,detail:'dialog not showing correct id: '+open+' '+value}; document.querySelector('#confirm').click(); await new Promise(r=>setTimeout(r,80)); return {ok:!!document.querySelector('[data-id=\"1487216\"]'),detail:'confirmed and queued'};"
+    },
+    {
+      "id": "F02-irrelevant",
+      "script": "document.querySelector('[data-sample=\"第 12 话 20261217\"]').click(); document.querySelector('#resume').click(); await new Promise(r=>setTimeout(r,80)); return {ok:!document.querySelector('#scrim').classList.contains('show'),detail:'no dialog for date/episode text'};"
+    },
+    {
+      "id": "F03-auto-jm",
+      "script": "document.querySelector('[data-mode=\"auto\"]').click(); document.querySelector('[data-sample=\"JM1487216\"]').click(); document.querySelector('#resume').click(); await new Promise(r=>setTimeout(r,80)); return {ok:!!document.querySelector('[data-id=\"1487216\"]')&&!document.querySelector('#scrim').classList.contains('show'),detail:'explicit JM auto queued'};"
+    },
+    {
+      "id": "F04-smart-explicit",
+      "script": "document.querySelector('[data-mode=\"smart\"]').click(); document.querySelector('#clip').value='https://jmcomic.com/album/1487217'; document.querySelector('#resume').click(); await new Promise(r=>setTimeout(r,80)); return {ok:!!document.querySelector('[data-id=\"1487217\"]')&&!document.querySelector('#scrim').classList.contains('show'),detail:'smart link auto queued'};"
+    },
+    {
+      "id": "F05-off",
+      "script": "document.querySelector('[data-mode=\"off\"]').click(); document.querySelector('#clip').value='JM1487218'; document.querySelector('#resume').click(); await new Promise(r=>setTimeout(r,80)); return {ok:!document.querySelector('[data-id=\"1487218\"]')&&!document.querySelector('#scrim').classList.contains('show'),detail:'off mode does nothing'};"
+    },
+    {
+      "id": "F06-multi-candidates",
+      "script": "document.querySelector('[data-mode=\"smart\"]').click(); document.querySelector('#clip').value='1487216 1487217'; document.querySelector('#resume').click(); await new Promise(r=>setTimeout(r,80)); const n=document.querySelectorAll('#ids input').length; return {ok:document.querySelector('#scrim').classList.contains('show')&&n===2,detail:'multi candidate chooser count='+n};"
+    },
+    {
+      "id": "F07-auto-multi-asks",
+      "script": "document.querySelector('#cancel').click(); document.querySelector('[data-mode=\"auto\"]').click(); document.querySelector('#clip').value='JM1487216 JM1487217'; document.querySelector('#resume').click(); await new Promise(r=>setTimeout(r,80)); const n=document.querySelectorAll('#ids input').length; return {ok:document.querySelector('#scrim').classList.contains('show')&&n===2,detail:'auto mode still asks for multiple, count='+n};"
+    }
+  ]
+}

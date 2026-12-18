@@ -2,6 +2,7 @@ package com.example.jmreader.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -69,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
@@ -136,8 +138,7 @@ fun ComicGrid(
         LazyRow(
             modifier = modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            // v1.28.1：外边距 4dp → 20dp（照参考），封面更大、呼吸感更强
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
         ) {
             items(books, key = { it.id }, contentType = { "book" }) { book ->
                 ComicCard(
@@ -457,11 +458,12 @@ fun ComicCard(
             }
             if (!selectionMode && (onDownload != null || (isDownloaded && onDelete != null))) {
                 CornerIconButton(
-                    icon = if (isDownloaded) Icons.Filled.Download else Icons.Outlined.Download,
+                    icon = if (isDownloaded) JmDownloadIcons.Done else JmDownloadIcons.Idle,
                     contentDescription = if (isDownloaded) "删除下载" else "下载",
                     active = isDownloaded,
                     align = Alignment.TopEnd,
                     enabled = !isDownloading,
+                    busy = isDownloading,
                 ) {
                     if (isDownloaded) onDelete?.invoke(book) else onDownload?.invoke(book)
                 }
@@ -523,7 +525,7 @@ fun ComicCard(
                 Text(
                     text = book.title,
                     // 视觉规范 C1：卡片标题行高 1.3 倍（15×1.33≈20sp），只落卡片不动全局
-                    style = MaterialTheme.typography.titleSmall.copy(lineHeight = 20.sp),
+                    style = MaterialTheme.typography.titleSmall.copy(lineHeight = 22.sp),
                     color = Color.White,
                     maxLines = 2,
                     minLines = 2,
@@ -548,7 +550,7 @@ fun ComicCard(
                 Text(
                     text = book.title,
                     // 视觉规范 C1：卡片标题行高 1.3 倍，只落卡片不动全局
-                    style = MaterialTheme.typography.titleSmall.copy(lineHeight = 20.sp),
+                    style = MaterialTheme.typography.titleSmall.copy(lineHeight = 22.sp),
                     color = MaterialTheme.colorScheme.onSurface,
                     // minLines = 2：保证同一行卡片等高，网格不会参差
                     maxLines = 2,
@@ -589,6 +591,7 @@ private fun BoxScope.CornerIconButton(
     active: Boolean,
     align: Alignment,
     enabled: Boolean = true,
+    busy: Boolean = false,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -602,16 +605,35 @@ private fun BoxScope.CornerIconButton(
             easing = JmMotion.EaseStandard
         )
     }
+    // v2.4.9：底色从「完全透明」改成「半透明黑」。
+    // 原来白图标直接压在封面上，浅色封面根本看不见（用户反馈「搜索页下载图标不明显」）；
+    // 20% 黑底既能保证白图标可读，又不会在封面上画出一个明显的方块。
+    val primary = MaterialTheme.colorScheme.primary
+    val idleBg = Color.Black.copy(alpha = 0.20f)
+    val stateBg = if (active) primary else idleBg
     val bg by animateColorAsState(
-        targetValue = if (pressed) Color.White.copy(alpha = 0.12f) else Color.Transparent,
+        targetValue = if (pressed) stateBg.copy(alpha = (stateBg.alpha + 0.18f).coerceAtMost(1f)) else stateBg,
         animationSpec = pressSpec,
-        label = "cornerPressBg"
+        label = "cornerStateBg"
     )
+    // 完成/激活时弹一下：0.55 → 1.18 → 1.0，让"下载好了"这件事有明确的视觉确认
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(active) {
+        if (active) {
+            pop.snapTo(0.55f)
+            pop.animateTo(1.18f, tween(130, easing = JmMotion.EaseDecel))
+            pop.animateTo(1f, tween(110, easing = JmMotion.EaseStandard))
+        }
+    }
     Box(
         modifier = Modifier
             .align(align)
             .padding(4.dp)
             .size(32.dp)                        // C3：热区 28→32
+            .graphicsLayer {
+                scaleX = pop.value
+                scaleY = pop.value
+            }
             .clip(JmShape.cornerBadge)          // C2：6dp → 8dp 档
             .background(bg)
             .clickable(
@@ -622,12 +644,23 @@ private fun BoxScope.CornerIconButton(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            modifier = Modifier.size(16.dp),    // C4：17→16
-            tint = if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.92f)
-        )
+        if (busy) {
+            // 下载中：14dp 进度环替代图标 —— 原来是把图标置灰不可点，用户看不出在干活
+            CircularProgressIndicator(
+                modifier = Modifier.size(14.dp),
+                strokeWidth = 1.6.dp,
+                color = Color.White,
+                trackColor = Color.White.copy(alpha = 0.28f)
+            )
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(16.dp),    // C4：17→16
+                // 激活=主题色底+白图标；未激活=半透明黑底+白图标（对比度都够）
+                tint = if (active) Color.White else Color.White.copy(alpha = 0.95f)
+            )
+        }
     }
 }
 

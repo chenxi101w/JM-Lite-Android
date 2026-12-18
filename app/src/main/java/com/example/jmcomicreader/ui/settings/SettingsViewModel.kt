@@ -8,7 +8,6 @@ import com.example.jmreader.data.repository.JmRepository
 import com.example.jmreader.data.repository.BookLibrary
 import com.example.jmreader.ui.theme.ThemeState
 import com.example.jmreader.ui.ShowHintsState
-import com.example.jmreader.util.AppIconManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,6 +17,8 @@ class SettingsViewModel(
     private val repo: JmRepository,
     context: Context
 ) : ViewModel() {
+
+    private val app = context.applicationContext as? com.example.jmreader.JmComicApplication
 
     fun deleteDownloadRecord(bookId: Int) {
         viewModelScope.launch { runCatching { repo.deleteDownloadRecord(bookId) } }
@@ -53,6 +54,8 @@ class SettingsViewModel(
 
     val keys = listOf(
         "max_concurrent_downloads",
+        // JM-12：剪贴板 JM 号识别（smart=显式直达/裸号确认，ask=全部确认，auto=全部直达，off=关）
+        "clipboard_download_mode",
         "search_result_limit", "search_tag_limit", "reader_chapter_toast",
         "hide_page_chapter", "search_priority", "default_sort",
         "search_bar_behavior", "reader_pages_per_screen", "bookshelf_columns",
@@ -63,6 +66,11 @@ class SettingsViewModel(
         "hide_finished_in_search", "finished_in_library",
         // v7 读完设置
         "reader_auto_finish_scroll", "reader_auto_finish_percent",
+        // 修复：以下 8 键设置页 UI 一直在读写，但原白名单漏列 → load()/refreshConfig() 过滤后
+        // 永远读不到 DB 里已存的值，回显恒落在 UI fallback。补全后回显与功能一致。
+        "home_categories", "category_bar_behavior", "search_columns", "card_style",
+        "hide_blocked_in_search", "reader_immersive", "reader_auto_delete_finished",
+        "book_download_concurrency",
         // 3.0.0 看完自动删除整本本地内容（延迟+重入取消）——v7.1.0 已由回收站机制取代（配置移除）
         // 4.3.1 阅读器「不删」按钮后续策略——v7.1.0 移除（配置移除）
         // v1.10.0 云同步（JmSyncManager）
@@ -86,7 +94,7 @@ class SettingsViewModel(
     /** 启用/关闭云同步。 */
     fun setSyncEnabled(on: Boolean) {
         viewModelScope.launch {
-            repo.setSyncEnabled(on)
+            runCatching { repo.setSyncEnabled(on) }
             refreshConfig()
         }
     }
@@ -96,7 +104,7 @@ class SettingsViewModel(
         val v = url.trim()
         if (v.isEmpty()) return
         viewModelScope.launch {
-            repo.setSyncServerUrl(v)
+            runCatching { repo.setSyncServerUrl(v) }
             refreshConfig()
         }
     }
@@ -106,7 +114,7 @@ class SettingsViewModel(
         val v = token.trim()
         if (v.isEmpty()) return
         viewModelScope.launch {
-            repo.setSyncToken(v)
+            runCatching { repo.setSyncToken(v) }
             refreshConfig()
         }
     }
@@ -116,10 +124,13 @@ class SettingsViewModel(
         if (_syncUi.value.running) return
         _syncUi.value = SyncUiState(running = true, message = "同步中…")
         viewModelScope.launch {
-            val result = repo.syncNow()
+            val result = runCatching { repo.syncNow() }
             _syncUi.value = SyncUiState(
                 running = false,
-                message = result.fold({ "✅ ${it.describe()}" }, { "❌ ${it.message}" })
+                message = result.fold(
+                    { inner -> inner.fold({ "✅ ${it.describe()}" }, { "❌ ${it.message}" }) },
+                    { "❌ ${it.message}" }
+                )
             )
             refreshConfig()
         }
@@ -135,15 +146,11 @@ class SettingsViewModel(
     private val prefs: SharedPreferences =
         context.getSharedPreferences("jmcomic_prefs", Context.MODE_PRIVATE)
     private val _theme = MutableStateFlow(prefs.getString("theme", "system") ?: "system")
-    val theme: StateFlow<String> = _theme
+    val theme: StateFlow<String> = _theme.asStateFlow()
 
     /** 主题风格（v5.0.0）：ink 墨夜沉浸 / paper 纸感暖橘 / neon 霓虹紫夜。 */
     private val _themeStyle = MutableStateFlow(prefs.getString("theme_style", "clean") ?: "clean")
     val themeStyle: StateFlow<String> = _themeStyle.asStateFlow()
-
-    /** 应用图标变体（v5.0.x）：default / alt1 / alt2。 */
-    private val _appIcon = MutableStateFlow(AppIconManager.getSelectedIcon(context))
-    val appIcon: StateFlow<String> = _appIcon.asStateFlow()
 
     /** 是否显示设置页的提示说明小字（v5.0.12：总开关，关闭后所有辅助说明文字隐藏）。 */
     private val _showHints = MutableStateFlow(prefs.getBoolean("show_hints", true))
@@ -167,11 +174,25 @@ class SettingsViewModel(
 
     fun set(key: String, value: String) {
         viewModelScope.launch {
-            repo.setConfig(key, value)
-            if (key == "max_concurrent_downloads" || key == "book_download_concurrency") {
-                repo.applyDownloadConcurrency()   // v1.7.9：并发设置立即生效（下一本/下一章）
+            runCatching {
+                repo.setConfig(key, value)
+                if (key == com.example.jmreader.util.ClipboardJmCoordinator.KEY_MODE &&
+                    value != com.example.jmreader.util.ClipboardJmCoordinator.MODE_OFF
+                ) {
+                    // 换了识别方式后，允许当前剪贴板按新规则再判断一次；
+                    // 否则同一段文本的旧哈希会让用户觉得「设置改了没反应」。
+                    // 切到「关闭」时不清除、不读取，尊重用户停用意图。
+                    prefs.edit()
+                        .remove("last_clip_jm_hash")
+                        .remove("last_clip_jm_timestamp")
+                        .apply()
+                    app?.clipboardCoordinator?.onModeChanged()
+                }
+                if (key == "max_concurrent_downloads" || key == "book_download_concurrency") {
+                    repo.applyDownloadConcurrency()   // v1.7.9：并发设置立即生效（下一本/下一章）
+                }
+                _config.value = _config.value.toMutableMap().apply { put(key, value) }
             }
-            _config.value = _config.value.toMutableMap().apply { put(key, value) }
         }
     }
 
@@ -194,18 +215,12 @@ class SettingsViewModel(
         com.example.jmreader.ui.theme.NavStyleState.style = style
     }
 
-    /** 切换应用图标（v5.0.x）：通过启用/禁用 activity-alias 实现。 */
-    fun setAppIcon(context: Context, variant: String) {
-        AppIconManager.setIcon(context, variant)
-        _appIcon.value = variant
-    }
-
     // 定时夜间模式时间段（theme=auto 时生效；与 ThemeState/MainActivity 共用）
     private val _nightStart = MutableStateFlow(prefs.getString("night_mode_start", "22:00") ?: "22:00")
-    val nightStart: StateFlow<String> = _nightStart
+    val nightStart: StateFlow<String> = _nightStart.asStateFlow()
 
     private val _nightEnd = MutableStateFlow(prefs.getString("night_mode_end", "06:00") ?: "06:00")
-    val nightEnd: StateFlow<String> = _nightEnd
+    val nightEnd: StateFlow<String> = _nightEnd.asStateFlow()
 
     fun setNightStart(hhmm: String) {
         prefs.edit().putString("night_mode_start", hhmm).apply()

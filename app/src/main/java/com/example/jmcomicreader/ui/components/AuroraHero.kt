@@ -131,12 +131,15 @@ fun AuroraHeroCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(206.dp)
+                // 2026-10-25：高度不再写死。写死 206/252 都踩过坑 —— 内容一多就溢出，
+                // Column 居中溢出后标题/副标题/版本药丸被裁掉，只剩图标，而底下那块空白
+                // 正好接住了倒影，用户看到的就是「下面有个黑色图片」。
+                // 现在高度由内容撑开，改字号/加一行都不会再裁。
                 .clip(RoundedCornerShape(16.dp))   // A1：26→16
         ) {
             // ── ① 模糊色块漂移背景 ──
             Box(
-                modifier = Modifier.fillMaxSize().blur(60.dp),   // API<31 是 no-op；径向渐变本身已足够柔
+                modifier = Modifier.matchParentSize().blur(60.dp),   // 自适应高度下必须 matchParentSize（fillMaxSize 会塌成 0）
                 contentAlignment = Alignment.Center
             ) {
                 val blobs = listOf(
@@ -167,13 +170,13 @@ fun AuroraHeroCard(
             // ── ② 转台图标（反光 + 倒影 + 接触阴影）+ 文案 ──
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),   // A3：18→16（栅格）
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),  // A3：18→16（栅格）
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 val camera = with(LocalDensity.current) { 14.dp.toPx() }
-                val tile = 84.dp
+                val tile = 92.dp
 
                 Box(modifier = Modifier.size(tile), contentAlignment = Alignment.Center) {
                     // 接触阴影：随转动侧过去而变窄 —— 人眼判断「在三维里转」的关键线索
@@ -202,15 +205,13 @@ fun AuroraHeroCard(
                             }
                             .clip(RoundedCornerShape(16.dp))   // A2：22→16（圆角档）
                     ) {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            shape = RoundedCornerShape(16.dp),   // A2：22→16
-                            color = scheme.surface.copy(alpha = 0.22f)
-                        ) {}
+                        // 2026-10-25：这里原本还有一层 surface 半透明白卡垫底，用户反馈「图片周围
+                        // 没裁干净」—— 图标自带白底，再垫一层就成了双层白边，四个角还会露出来。
+                        // 底色去掉，让图标直接浮在渐变上；留白 6→2dp，裁得更贴。
                         Image(
                             painter = icon,
                             contentDescription = null,
-                            modifier = Modifier.fillMaxSize().padding(6.dp)
+                            modifier = Modifier.fillMaxSize().padding(2.dp)
                         )
                         // 反光：高光带与转动同相 → 像一束固定光源扫过转动的表面
                         Canvas(Modifier.fillMaxSize()) {
@@ -232,7 +233,14 @@ fun AuroraHeroCard(
                     }
                 }
 
-                // 底部镜像倒影：向下渐隐（DstIn 遮罩），与主体同步转动
+                // 底部镜像倒影
+                //
+                // 2026-10-25 重做。旧实现用 drawWithContent + BlendMode.DstIn 做渐隐，
+                // 结果在国产 ROM 上整块渲染成**黑色方块**（DstIn 在 graphicsLayer 隔离层里
+                // 与父级内容混合，行为不可靠）。现在改成：
+                //   · 以**顶边**为轴翻转（transformOrigin y=0），紧贴图标下沿，不留缝；
+                //   · 透明度走图层 alpha，不依赖任何 blend mode；
+                //   · 高度 0.5→0.42，配合下面那层从卡片底色渐隐的遮罩，衔接自然。
                 Box(
                     modifier = Modifier
                         .size(tile)
@@ -246,23 +254,12 @@ fun AuroraHeroCard(
                             .size(tile)
                             .graphicsLayer {
                                 cameraDistance = camera * 1.15f
-                                transformOrigin = TransformOrigin.Center
+                                transformOrigin = TransformOrigin(0.5f, 0f)
                                 rotationY = turn * 360f
                                 scaleY = -1f
+                                alpha = 0.5f
                             }
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = 0.38f),
-                                            Color.Transparent
-                                        )
-                                    ),
-                                    blendMode = BlendMode.DstIn
-                                )
-                            }
-                            .padding(6.dp)
+                            .padding(2.dp)
                     )
                 }
 

@@ -1,0 +1,126 @@
+/* ============================================================
+   JM Lite · 下载页全面优化 · 设计令牌
+   冷白规范 Clean.light / Clean.dark；所有色值字面量只在本文件。
+   组件层（哨兵之后）与 DOM/脚本段零色值。
+   primary 来源：app/src/main/java/com/example/jmcomicreader/ui/theme/Theme.kt
+     Clean.light primary = 0xFF5546B8；Clean.dark primary = 0xFFB9B0F5
+   ============================================================ */
+
+:root {
+  /* —— 中性层（JM Clean.light）—— */
+  --bg: #F6F7F9;
+  --surface: #FFFFFF;
+  --surface-variant: #EFF1F4;
+  --surface-container: #F8F9FB;
+  --on-surface: #12141A;
+  --on-surface-variant: #5B6270;
+  --outline: #9AA0AB;
+  --outline-variant: #E3E6EB;
+
+  /* —— 主色 —— */
+  --primary: #5546B8;
+  --on-primary: #FFFFFF;
+  --primary-container: #E7E4FA;
+  --on-primary-container: #1B1547;
+
+  /* —— 语义色 —— */
+  --tertiary: #48627E;
+  --on-tertiary: #FFFFFF;
+  --tertiary-container: #DCE7F5;
+  --on-tertiary-container: #0C1D2E;
+  --error: #C8322A;
+  --on-error: #FFFFFF;
+  --error-container: #FBE9E7;
+  --on-error-container: #410002;
+  --ok: #2E7D5B;
+  --ok-container: #E6F2EC;
+  --on-ok-container: #123B2B;
+
+  /* —— 派生 / 占位 —— */
+  --press: #E9EAEE;
+  --stage-bg: #E9EBEF;
+  --track: #E3E6EB;
+  --cover-a: #6B5CC4;
+  --cover-b: #3E3287;
+  --cover-tint: #FFFFFF;
+
+  /* —— 封面渐变占位（不引外链图片）—— */
+  --c1a: #6B5CC4; --c1b: #3E3287;
+  --c2a: #3B82F6; --c2b: #1D4ED8;
+  --c3a: #0EA5A4; --c3b: #0F766E;
+  --c4a: #F59E0B; --c4b: #B45309;
+  --c5a: #EC4899; --c5b: #9D174D;
+  --c6a: #10B981; --c6b: #065F46;
+
+  /* —— 徽章底/描边（状态四色，图标+文字双通道）—— */
+  --badge-dl-bg: #E7E4FA; --badge-dl-line: #CFC8F0;
+  --badge-pa-bg: #EFF1F4; --badge-pa-line: #DDE1E7;
+  --badge-done-bg: #E6F2EC; --badge-done-line: #C8E3D3;
+  --badge-fa-bg: #FBE9E7; --badge-fa-line: #F3CAC6;
+
+  /* —— 尺寸 / 圆角 / 字号（G-1.7：正文>=14，标题15，数字16+）—— */
+  --h-status: 56px;
+  --h-dock: 76px;
+  --r-card: 12px;
+  --r-thumb: 8px;
+  --r-pill: 50%;
+  --fs-title: 15px;
+  --fs-body: 14px;
+  --fs-chip: 14px;
+  --fs-num: 16px;
+  --fs-stat: 22px;
+  --fs-badge: 14px;
+
+  --dur: 180ms;
+  --ease: cubic-bezier(.22, .68, .32, 1);
+}
+
+/* —— 夜读：JM Clean.dark —— */
+[data-theme="night"] {
+  --bg: #16181C;
+  --surface: #22252B;
+  --surface-variant: #23262C;
+  --surface-container: #191B20;
+  --on-surface: #E8EAEE;
+  --on-surface-variant: #A8AEB8;
+  --outline: #7B818C;
+  --outline-variant: #2C3037;
+
+  --primary: #B9B0F5;
+  --on-primary: #2A2069;
+  --primary-container: #3E3287;
+  --on-primary-container: #E7E4FA;
+
+  --tertiary: #A9C4DE;
+  --on-tertiary: #16324A;
+  --tertiary-container: #2E4964;
+  --on-tertiary-container: #DCE7F5;
+
+  --error: #FF6B5C;
+  --on-error: #2A0B08;
+  --error-container: #5A1B16;
+  --on-error-container: #FFDAD6;
+
+  --ok: #6FCFA0;
+  --ok-container: #1E3A2E;
+  --on-ok-container: #D6F5E4;
+
+  --press: #2E3138;
+  --stage-bg: #101216;
+  --track: #2C3037;
+  --cover-a: #8E82D8;
+  --cover-b: #4A3E9E;
+  --cover-tint: #E8EAEE;
+
+  --c1a: #8E82D8; --c1b: #4A3E9E;
+  --c2a: #6C9BFF; --c2b: #2C5282;
+  --c3a: #4FD1C5; --c3b: #234E52;
+  --c4a: #FFB020; --c4b: #7C4A03;
+  --c5a: #FF7A90; --c5b: #7A1E3C;
+  --c6a: #6EE7A8; --c6b: #1E563B;
+
+  --badge-dl-bg: #3E3287; --badge-dl-line: #5A4CA8;
+  --badge-pa-bg: #23262C; --badge-pa-line: #3A3E46;
+  --badge-done-bg: #1E3A2E; --badge-done-line: #2E5A45;
+  --badge-fa-bg: #5A1B16; --badge-fa-line: #7A2A22;
+}

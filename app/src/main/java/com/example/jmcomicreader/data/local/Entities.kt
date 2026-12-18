@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.data.local
+package com.example.jmreader.data.local
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
@@ -41,6 +41,7 @@ data class Book(
     @ColumnInfo(defaultValue = "0") val cached: Int = 0,    // 1 = 智能缓存（自动下载、可被低频淘汰）
     @ColumnInfo(defaultValue = "0") val finished: Int = 0,  // 1 = 已看完（书架沉底；没看完的 = 剩下的）
     @ColumnInfo(defaultValue = "0") val favorite: Int = 0,  // 1 = 收藏
+    @ColumnInfo(defaultValue = "0") val blocked: Int = 0,   // 1 = 已屏蔽（v2.5.5 恢复：搜索结果长按屏蔽，屏蔽项按设置隐藏/灰显/显示）
     @ColumnInfo(defaultValue = "0") val viewCount: Int = 0, // 打开阅读器次数（唯一副本）
     @ColumnInfo(defaultValue = "0") val lastReadAt: Long = 0,   // 最后打开阅读器时间 ms
     @ColumnInfo(defaultValue = "0") val lastChapterId: Int = 0, // 最后读到的章节（原 read_progress）
@@ -89,7 +90,9 @@ data class SearchHistory(
     val type: String,
     val content: String,
     val count: Int = 0,
-    val time: Long = System.currentTimeMillis()
+    val time: Long = System.currentTimeMillis(),
+    /** 1 = 已从历史里删掉（软删除，可在「已隐藏 N 条」里还原）。v2.5.5 */
+    @ColumnInfo(defaultValue = "0") val hidden: Int = 0
 )
 
 /** 搜索历史聚合结果（GROUP BY type, content）。 */

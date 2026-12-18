@@ -1,0 +1,167 @@
+{
+  "generatedAt": "2026-12-17T09:12:56.011Z",
+  "file": "E:\\1-项目\\2-游戏娱乐\\JM阅读器\\android-lite\\docs\\前端\\页面迭代\\下载页\\2026-12-17-剪贴板下载\\index.html",
+  "config": "E:\\1-项目\\2-游戏娱乐\\JM阅读器\\android-lite\\docs\\前端\\页面迭代\\下载页\\2026-12-17-剪贴板下载\\ui-probe.config.json",
+  "total": 20,
+  "fail": 0,
+  "cases": [
+    {
+      "caseId": "V1@clipboard-portrait",
+      "code": "V1",
+      "ok": true,
+      "detail": ".modes=1 #clip=1 #resume=1 #queue=1 .dockbar=1"
+    },
+    {
+      "caseId": "V2@clipboard-portrait",
+      "code": "V2",
+      "ok": true,
+      "detail": "零溢出"
+    },
+    {
+      "caseId": "V3@clipboard-portrait",
+      "code": "V3",
+      "ok": true,
+      "detail": "gap 10px"
+    },
+    {
+      "caseId": "V5@clipboard-portrait",
+      "code": "V5",
+      "ok": true,
+      "detail": "选中 1 个"
+    },
+    {
+      "caseId": "V6@clipboard-portrait",
+      "code": "V6",
+      "ok": true,
+      "detail": "全部 >=40"
+    },
+    {
+      "caseId": "V7@clipboard-portrait",
+      "code": "V7",
+      "ok": true,
+      "detail": "全部 >=4.5，最差 4.93:1"
+    },
+    {
+      "caseId": "V8@clipboard-portrait",
+      "code": "V8",
+      "ok": true,
+      "detail": "零外链"
+    },
+    {
+      "caseId": "V9@clipboard-portrait",
+      "code": "V9",
+      "ok": true,
+      "detail": "动效 <=200ms"
+    },
+    {
+      "caseId": "V10@clipboard-portrait",
+      "code": "V10",
+      "ok": true,
+      "detail": "零 emoji"
+    },
+    {
+      "caseId": "V11@clipboard-portrait",
+      "code": "V11",
+      "ok": true,
+      "detail": "无裁切"
+    },
+    {
+      "caseId": "V12@themes",
+      "code": "V12",
+      "ok": true,
+      "detail": "实跑主题 无 / 配置 无"
+    },
+    {
+      "caseId": "V4@all",
+      "code": "V4",
+      "ok": true,
+      "detail": "控制台 0 错"
+    },
+    {
+      "caseId": "V13@file",
+      "code": "V13",
+      "ok": true,
+      "detail": "tokens 后 0 处 / DOM 段 0 处"
+    },
+    {
+      "caseId": "V14@F01-ask-confirm",
+      "code": "V14",
+      "ok": true,
+      "detail": "confirmed and queued"
+    },
+    {
+      "caseId": "V14@F02-irrelevant",
+      "code": "V14",
+      "ok": true,
+      "detail": "no dialog for date/episode text"
+    },
+    {
+      "caseId": "V14@F03-auto-jm",
+      "code": "V14",
+      "ok": true,
+      "detail": "explicit JM auto queued"
+    },
+    {
+      "caseId": "V14@F04-smart-explicit",
+      "code": "V14",
+      "ok": true,
+      "detail": "smart link auto queued"
+    },
+    {
+      "caseId": "V14@F05-off",
+      "code": "V14",
+      "ok": true,
+      "detail": "off mode does nothing"
+    },
+    {
+      "caseId": "V14@F06-multi-candidates",
+      "code": "V14",
+      "ok": true,
+      "detail": "multi candidate chooser count=2"
+    },
+    {
+      "caseId": "V14@F07-auto-multi-asks",
+      "code": "V14",
+      "ok": true,
+      "detail": "auto mode still asks for multiple, count=2"
+    }
+  ],
+  "results": [
+    {
+      "page": "clipboard",
+      "theme": null,
+      "orient": "portrait",
+      "device": {
+        "w": 390,
+        "h": 844,
+        "found": true
+      },
+      "nodes": {
+        ".modes": 1,
+        "#clip": 1,
+        "#resume": 1,
+        "#queue": 1,
+        ".dockbar": 1
+      },
+      "overflow": [],
+      "occlusion": {
+        "gap": 10,
+        "mainBottom": 784,
+        "dockTop": 794
+      },
+      "navOn": 1,
+      "small": [],
+      "contrast": {
+        "ratio": 4.93,
+        "sel": "small",
+        "color": "rgb(91, 98, 112)",
+        "txt": "JM 号/链接直接下载，裸数字先"
+      },
+      "contrastBad": [],
+      "external": [],
+      "motion": [],
+      "emoji": [],
+      "clip": []
+    }
+  ]
+}

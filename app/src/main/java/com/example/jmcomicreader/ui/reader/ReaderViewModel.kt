@@ -106,6 +106,9 @@ class ReaderViewModel(private val repo: JmRepository) : ViewModel() {
     private val _isFinished = MutableStateFlow(false)
     val isFinished: StateFlow<Boolean> = _isFinished.asStateFlow()
 
+    /** v2.5.6 功能①：整本看完后自动删除本地下载（reader_auto_delete_finished）。 */
+    private val _autoDeleteFinished = MutableStateFlow(false)
+
     init {
         viewModelScope.launch {
             // 一次批量读全部配置（替代 6 次串行 getConfig），进阅读页更快
@@ -118,6 +121,7 @@ class ReaderViewModel(private val repo: JmRepository) : ViewModel() {
                 all["reader_auto_finish_percent"]?.toIntOrNull()?.coerceIn(1, 100) ?: 90
             _immersiveEnabled.value = all["reader_immersive"] != "0"
             _blackDeletedHandle.value = all["reader_black_deleted_handle"] ?: "none"
+            _autoDeleteFinished.value = all["reader_auto_delete_finished"] == "1"
         }
     }
 
@@ -134,9 +138,17 @@ class ReaderViewModel(private val repo: JmRepository) : ViewModel() {
             repo.markChapterFinished(bookId, chapterId)
             val reachedEnd = currentPage >= totalPages - 1
             val reachedPercent = (currentPage + 1) * 100 / totalPages >= _autoFinishPercent.value
-            // 整本看完判定只在最后一章生效：避免读中间章节滚到底就误标整本完成
-            if (isLastChapter && ((reachedEnd && _autoFinishScroll.value) || reachedPercent)) {
+            // 整本看完判定只在最后一章生效：避免读中间章节滚到底就误标整本完成。
+            // v2.5.5 修复「有的翻到最后一页显示看完了、有的显示没看完且不能往下翻」：
+            //  旧逻辑让 reachedEnd 依赖 reader_auto_finish_scroll 开关，关掉后翻到末页仍标「未看完」，
+            //  状态不一致。现在翻到最后一页或达百分比阈值都算看完，与开关无关，保证状态一致。
+            if (isLastChapter && (reachedEnd || reachedPercent)) {
                 repo.markFinished(bookId)
+                _isFinished.value = true
+                // v2.5.6 功能①：看完自动删除本地（停下载 + 删内容目录 + 级联清 DB），静默执行不退页。
+                if (_autoDeleteFinished.value) {
+                    runCatching { repo.cancelAndDeleteDownload(bookId) }
+                }
             }
         }
     }

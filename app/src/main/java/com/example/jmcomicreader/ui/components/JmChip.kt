@@ -18,7 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.example.jmreader.ui.theme.JmMotion
@@ -44,7 +44,7 @@ fun JmChip(label: String, selected: Boolean, onClick: () -> Unit) {
         targetValue = if (pressed) 0.96f else 1f,
         animationSpec = jmTween(JmMotion.SCALE), label = "chipPress"
     )
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(16.dp)
     Box(
         modifier = Modifier
             .height(JmSpace.chipH)
@@ -52,31 +52,15 @@ fun JmChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .clip(shape)
             .background(
                 when {
-                    selected -> Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.98f),
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.74f)
-                        )
-                    )
-                    pressed -> Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-                        )
-                    )
-                    // v2.0.8：未选中 = 上亮下透的玻璃渐变，平色页面上也有玻璃质感
-                    else -> Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
-                        )
-                    )
+                    selected -> MaterialTheme.colorScheme.primaryContainer
+                    pressed -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                    else -> MaterialTheme.colorScheme.surface
                 }
             )
             .border(
                 width = 1.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.90f)
-                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.60f),
+                color = if (selected) Color.Transparent
+                else MaterialTheme.colorScheme.outlineVariant,
                 shape = shape
             )
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -86,7 +70,7 @@ fun JmChip(label: String, selected: Boolean, onClick: () -> Unit) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
             else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.Flow
  */
 class JmRepository(
     db: AppDatabase,
-    cacheDir: String,
+    private val cacheDir: String,
     private val saveDir: String
 ) {
     private val bookDao = db.bookDao()
@@ -145,9 +145,23 @@ class JmRepository(
         hideMode: String,
         downloadedIds: Set<Int>,
         hideFinishedMode: String = "off",
-        finishedIds: Set<Int> = emptySet()
+        finishedIds: Set<Int> = emptySet(),
+        hideBlockedMode: String = "off",
+        blockedIds: Set<Int> = emptySet()
     ): Pair<List<Book>, Set<Int>> =
-        filter.filterSearchResults(results, hideMode, downloadedIds, hideFinishedMode, finishedIds)
+        filter.filterSearchResults(
+            results, hideMode, downloadedIds, hideFinishedMode, finishedIds,
+            hideBlockedMode, blockedIds
+        )
+
+    // ── 屏蔽（v2.5.5 恢复）─────────────────────────────────────
+
+    /** 已屏蔽 id 集合流（搜索结果长按屏蔽的标记）。 */
+    fun observeBlockedIds(): Flow<List<Int>> = bookDao.observeBlockedIds()
+
+    /** 屏蔽 / 取消屏蔽一本漫画（只切标记，不删账本行）。 */
+    suspend fun setBlocked(bookId: Int, blocked: Boolean) =
+        bookDao.setBlocked(bookId, if (blocked) 1 else 0)
 
     // ── 搜索历史 ──────────────────────────────────────────────
 
@@ -167,9 +181,66 @@ class JmRepository(
     fun observeSearchHistoryAggregated(limit: Int = 50): Flow<List<SearchHistoryAgg>> =
         searchHistoryDao.observeAggregated(limit)
 
+    /** 已隐藏（软删除）的搜索历史流：历史面板「已隐藏 N 条」展开区用。 */
+    fun observeHiddenSearchHistoryAggregated(limit: Int = 50): Flow<List<SearchHistoryAgg>> =
+        searchHistoryDao.observeHiddenAggregated(limit)
+
+    /** 从历史里删掉一条（软删除，可还原）。 */
+    suspend fun hideSearchTerm(type: String, content: String) =
+        searchHistoryDao.hide(type, content)
+
+    /** 还原一条被隐藏的历史。 */
+    suspend fun restoreSearchTerm(type: String, content: String) =
+        searchHistoryDao.restore(type, content)
+
+    /** 彻底清掉所有隐藏项。 */
+    suspend fun purgeHiddenSearchHistory() = searchHistoryDao.purgeHidden()
+
+    /** 清空全部搜索历史（含可见与隐藏，不可撤销）。 */
+    suspend fun clearSearchHistory() = searchHistoryDao.clearAll()
+
+    // ── 首页推荐（v2.1.6）────────────────────────────────────
+
+    /** 读上次的推荐快照（同步、纯文件 IO，几十 KB）。 */
+    fun cachedDiscover(): DiscoverCache.Snapshot? = DiscoverCache.load(cacheDir)
+
+    /**
+     * 刷新首页推荐。
+     *
+     * 为什么只用一个种子词：`BookLibrary.search` 明确拒绝 `tagsJson`（多标签组合），
+     * 一次只能搜一个关键词；多拉几次会拖慢首页，跟「极致轻量」冲突。
+     *
+     * 种子优先级：最近搜索过的词 → 首页分类 chip → 兜底「漫画」。
+     * 排序用 mv（浏览最多）+ w（本周），拿到的就是「本周热门」性质的一页。
+     */
+    suspend fun refreshDiscover(force: Boolean = false): DiscoverCache.Snapshot? {
+        val old = cachedDiscover()
+        if (!force && DiscoverCache.isFresh(old)) return old
+        val seed = discoverSeed()
+        val books = runCatching { search(seed, "keyword", 1, "mv", "w") }
+            .getOrDefault(emptyList())
+        if (books.isEmpty()) return old
+        DiscoverCache.save(cacheDir, seed, books)
+        return DiscoverCache.Snapshot(books, seed, System.currentTimeMillis())
+    }
+
+    private suspend fun discoverSeed(): String {
+        runCatching { getSearchHistoryAggregated(8) }.getOrNull()
+            ?.firstOrNull { it.content.isNotBlank() }
+            ?.let { return it.content }
+        runCatching { getConfig("home_categories") }.getOrNull()
+            .orEmpty()
+            .split(',', '，', '|', '/')
+            .map { it.trim() }
+            .firstOrNull { it.isNotBlank() }
+            ?.let { return it }
+        return "漫画"
+    }
+
     // ── 下载 ──────────────────────────────────────────────────
 
-    suspend fun downloadAlbum(albumId: Int) = downloads.downloadAlbum(albumId)
+    suspend fun downloadAlbum(albumId: Int): DownloadStartResult = downloads.downloadAlbum(albumId)
+    suspend fun isDownloadComplete(albumId: Int): Boolean = downloads.isDownloadComplete(albumId)
 
     /** 等待下载进入终态（入队即返回的 downloadAlbum 之上补一个可等待的完成信号）。 */
     suspend fun awaitDownload(albumId: Int): Boolean = downloads.awaitCompletion(albumId)
@@ -178,6 +249,9 @@ class JmRepository(
     suspend fun redownload(albumId: Int) = downloads.redownload(albumId)
 
     suspend fun reconcileDownloadStatus(albumId: Int, status: String) = downloads.reconcileDownloadStatus(albumId, status)
+    /** 改写下载状态并留下原因（暂停 / 界面判定中断）：同时写进度文件，状态才跨进程有效。 */
+    suspend fun markDownloadStatus(albumId: Int, status: String, error: String = "") =
+        downloads.markStatus(albumId, status, error)
     suspend fun cancelDownload(albumId: Int) = downloads.cancelDownload(albumId)
     suspend fun cancelAndDeleteDownload(albumId: Int) = downloads.cancelAndDeleteDownload(albumId) { library.removeBookCompletely(it) }
     fun observeDownloads(): Flow<List<Download>> = downloads.observeDownloads()

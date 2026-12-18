@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- server = 走我们自己的服务器（地址由 gradle 从 local.properties 注入，不进仓库）
+         github = 走 GitHub Releases（公开仓库用这�1�� -->
+    <string name="update_channel" translatable="false">server</string>
+    <!-- server 通道用：服务器上 /opt/apks 里的 app 名 -->
+    <string name="update_app_key" translatable="false">jmlite</string>
+    <!-- github 通道用：owner/repo -->
+    <string name="update_github_repo" translatable="false"></string>
+</resources>

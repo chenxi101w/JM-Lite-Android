@@ -1,5 +1,6 @@
 package com.example.jmreader.ui.reader
 
+import com.example.jmreader.ui.components.JmDownloadIcons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -208,7 +209,7 @@ fun ReaderScreen(
                 if (total > 0 && last >= total - 1 && !chapterReadFired) {
                     chapterReadFired = true
                     // 只有最后一章才可能触发整本「看完」（4.2.1：避免读中间章节误判整本完成 → 自动删除）
-                    val isLast = chapters.isNotEmpty() && chapters.last().id == chapterId
+                    val isLast = chapters.isEmpty() || chapters.last().id == chapterId  // 单章书 chapters 为空（v1.12.0 约定 photoId≡bookId 不建行），仍须视为最后一章
                     vm.onChapterRead(bookId, chapterId, total, last, isLast)
                 }
             }
@@ -373,7 +374,7 @@ fun ReaderScreen(
                         )
                         Spacer(modifier = Modifier.height(20.dp))
                         Button(onClick = { nav.navigate(Routes.detail(bookId, local = isLocal)) }) {
-                            Icon(Icons.Filled.Download, contentDescription = null)
+                            Icon(JmDownloadIcons.Idle, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("去详情页下载")
                         }
@@ -477,7 +478,7 @@ fun ReaderScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 24.dp, vertical = 20.dp),
-                                            shape = RoundedCornerShape(24.dp)
+                                            shape = RoundedCornerShape(16.dp)
                                         ) {
                                             Icon(Icons.Filled.CheckCircle, contentDescription = null)
                                             Spacer(Modifier.width(8.dp))
@@ -487,7 +488,7 @@ fun ReaderScreen(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(top = 18.dp, bottom = 4.dp),
+                                                .padding(top = 20.dp, bottom = 4.dp),
                                             horizontalArrangement = Arrangement.Center,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
@@ -502,7 +503,7 @@ fun ReaderScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 24.dp, vertical = 6.dp),
+                                            .padding(horizontal = 24.dp, vertical = 8.dp),
                                         horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -572,7 +573,7 @@ fun ReaderScreen(
                         color = MaterialTheme.colorScheme.inverseSurface,
                         shadowElevation = 4.dp
                     ) {
-                        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                             Text(
                                 "已下载到书架，是否删除本地内容？",
                                 style = MaterialTheme.typography.bodySmall,
@@ -605,7 +606,7 @@ fun ReaderScreen(
                         shadowElevation = 4.dp
                     ) {
                         Row(
-                            Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                            Modifier.padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -738,14 +739,14 @@ private fun ReaderProgressRail(
         contentAlignment = Alignment.CenterStart   // v1.2.0：细条贴左边缘（整体已移到左侧）
     ) {
         // 可视滑轨：按住/拖动时加粗到 10dp，作为触摸反馈
-        val railWidth = if (active) 10.dp else 6.dp
+        val railWidth = if (active) 12.dp else 8.dp
         Box(
             modifier = Modifier
                 .width(railWidth)
                 .fillMaxHeight()
                 .background(
                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    RoundedCornerShape(5.dp)
+                    RoundedCornerShape(8.dp)
                 )
         ) {
             // 进度填充（顶部 → 底部）
@@ -753,7 +754,7 @@ private fun ReaderProgressRail(
                 Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(progress)
-                    .background(railColor, RoundedCornerShape(5.dp))
+                    .background(railColor, RoundedCornerShape(8.dp))
             )
         }
     }

@@ -1,4 +1,4 @@
-﻿package com.example.jmreader.data.local
+package com.example.jmreader.data.local
 
 import android.content.Context
 import androidx.room.Dao
@@ -39,6 +39,14 @@ interface BookDao {
     /** 已看完 id 集合（书架沉底排序）。 */
     @Query("SELECT id FROM comics WHERE finished = 1")
     fun observeFinishedIds(): Flow<List<Int>>
+
+    /** 已屏蔽 id 集合（搜索页「屏蔽」判断；v2.5.5 恢复屏蔽功能）。 */
+    @Query("SELECT id FROM comics WHERE blocked = 1")
+    fun observeBlockedIds(): Flow<List<Int>>
+
+    /** 屏蔽 / 取消屏蔽（v2.5.5）：只切标记，不删账本行。 */
+    @Query("UPDATE comics SET blocked = :blocked WHERE id = :id")
+    suspend fun setBlocked(id: Int, blocked: Int)
 
     @Query("SELECT id FROM comics WHERE favorite = 1")
     suspend fun getFavoriteIds(): List<Int>
@@ -187,17 +195,42 @@ interface SearchHistoryDao {
 
     @Query(
         "SELECT type, content, COUNT(*) AS freq, MAX(time) AS lastTime " +
-        "FROM search_history GROUP BY type, content " +
+        "FROM search_history WHERE hidden = 0 GROUP BY type, content " +
         "ORDER BY freq DESC, lastTime DESC LIMIT :limit"
     )
     suspend fun getAggregated(limit: Int): List<SearchHistoryAgg>
 
     @Query(
         "SELECT type, content, COUNT(*) AS freq, MAX(time) AS lastTime " +
-        "FROM search_history GROUP BY type, content " +
+        "FROM search_history WHERE hidden = 0 GROUP BY type, content " +
         "ORDER BY freq DESC, lastTime DESC LIMIT :limit"
     )
     fun observeAggregated(limit: Int): Flow<List<SearchHistoryAgg>>
+
+    // ── v2.5.5 历史记录软删除（删了能还原，不直接抹数据）──────────
+    /** 从历史里去掉这一条（软删除：hidden=1，可在「已隐藏」里还原）。 */
+    @Query("UPDATE search_history SET hidden = 1 WHERE type = :type AND content = :content")
+    suspend fun hide(type: String, content: String)
+
+    /** 还原一条被隐藏的历史。 */
+    @Query("UPDATE search_history SET hidden = 0 WHERE type = :type AND content = :content")
+    suspend fun restore(type: String, content: String)
+
+    /** 已隐藏（软删除）的历史聚合，供「已隐藏 N 条」展开区展示与还原。 */
+    @Query(
+        "SELECT type, content, COUNT(*) AS freq, MAX(time) AS lastTime " +
+        "FROM search_history WHERE hidden = 1 GROUP BY type, content " +
+        "ORDER BY lastTime DESC LIMIT :limit"
+    )
+    fun observeHiddenAggregated(limit: Int): Flow<List<SearchHistoryAgg>>
+
+    /** 彻底清掉隐藏项（用户点「清空隐藏记录」时调用）。 */
+    @Query("DELETE FROM search_history WHERE hidden = 1")
+    suspend fun purgeHidden()
+
+    /** 清空全部搜索历史（含可见与隐藏，用户点「清空」时调用，不可撤销）。 */
+    @Query("DELETE FROM search_history")
+    suspend fun clearAll()
 }
 
 @Database(
@@ -205,7 +238,7 @@ interface SearchHistoryDao {
         Book::class, Chapter::class, Download::class,
         SystemConfig::class, SearchHistory::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -562,6 +595,18 @@ abstract class AppDatabase : RoomDatabase() {
         }
     }
 
+    /**
+     * v15 → v16：恢复「屏蔽」与搜索历史软删除，仅 ADD COLUMN，保留用户数据。
+     * ① comics.blocked：搜索结果长按屏蔽的标记（1 = 已屏蔽）；
+     * ② search_history.hidden：历史记录软删除标记（1 = 已从历史里删掉、可还原）。
+     */
+    private val MIGRATION_15_16 = object : Migration(15, 16) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE comics ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE search_history ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
     fun build(context: Context): AppDatabase {
         return INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(
@@ -571,7 +616,8 @@ abstract class AppDatabase : RoomDatabase() {
             ).addMigrations(
                 MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
                 MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
-                MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15
+                MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
+                MIGRATION_15_16
             )
                 // 发版铁律：禁用破坏性迁移。任何 schema 变更必须写对应 Migration，
                 // 缺失迁移时直接抛异常暴露问题，绝不静默清空用户数据。

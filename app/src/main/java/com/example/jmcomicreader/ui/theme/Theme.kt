@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.sp
  *  - Android 12+ 优先 Material You 动态取色，关闭动态取色时走三套预设风格
  *  - 预设风格：墨夜沉浸 / 纸感暖橘 / 霓虹紫夜（保留原配色，色值更对齐 MD3 tonal palette）
  *  - 完整 Typography 字号层级：Display / Headline / Title / Body / Label 共 9 档
- *  - 大圆角 Shapes：extra-small 6dp → extra-large 40dp，更现代更柔软
+ *  - 大圆角 Shapes：extra-small 8dp → extra-large 28dp，更现代更柔软
  *  - 新增 CompositionLocal<JmTints>：提供品牌渐变色 / 表面叠加色等派生色
  */
 
@@ -123,32 +123,33 @@ private object Clean {
 // ═══════════════════════════════════════════════════════════════
 private object Ink {
     val light = lightColorScheme(
+        // 冷白 chrome 口径（2026-11-16）：去 M3 模板粉，chrome 中性灰阶，primary 作唯一朱砂强调
         primary = Color(0xFFB3261E),
         onPrimary = Color(0xFFFFFFFF),
         primaryContainer = Color(0xFFFFDAD6),
         onPrimaryContainer = Color(0xFF410002),
-        secondary = Color(0xFF775654),
+        secondary = Color(0xFF5B6270),
         onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFFFDAD6),
-        onSecondaryContainer = Color(0xFF2C1514),
-        tertiary = Color(0xFF705C2E),
+        secondaryContainer = Color(0xFFE8E9EF),
+        onSecondaryContainer = Color(0xFF181A22),
+        tertiary = Color(0xFF48627E),
         onTertiary = Color(0xFFFFFFFF),
-        tertiaryContainer = Color(0xFFFBDFA6),
-        onTertiaryContainer = Color(0xFF251A00),
+        tertiaryContainer = Color(0xFFDCE7F5),
+        onTertiaryContainer = Color(0xFF0C1D2E),
         error = Color(0xFFBA1A1A),
         onError = Color(0xFFFFFFFF),
         errorContainer = Color(0xFFFFDAD6),
         onErrorContainer = Color(0xFF410002),
-        background = Color(0xFFFBF8F6),
-        onBackground = Color(0xFF201A19),
-        surface = Color(0xFFFFFBFF),
-        onSurface = Color(0xFF201A19),
-        surfaceVariant = Color(0xFFF5DDDC),
-        onSurfaceVariant = Color(0xFF534342),
-        outline = Color(0xFF857371),
-        outlineVariant = Color(0xFFD8C2C0),
-        inverseSurface = Color(0xFF362F2E),
-        inverseOnSurface = Color(0xFFFBEEEC),
+        background = Color(0xFFF6F7F9),
+        onBackground = Color(0xFF12141A),
+        surface = Color(0xFFFFFFFF),
+        onSurface = Color(0xFF12141A),
+        surfaceVariant = Color(0xFFEFF1F4),
+        onSurfaceVariant = Color(0xFF5B6270),
+        outline = Color(0xFF9AA0AB),
+        outlineVariant = Color(0xFFE3E6EB),
+        inverseSurface = Color(0xFF2A2D34),
+        inverseOnSurface = Color(0xFFF1F2F5),
         inversePrimary = Color(0xFFFFB4AB),
         scrim = Color(0xFF000000),
         surfaceTint = Color(0xFFB3261E)
@@ -433,10 +434,10 @@ object JmShape {
     // ── 20261019 布局重构规范新增档位 ──
     /** 行内缩略图 / 下载卡小封面（8dp 档） */
     val thumb: Shape = RoundedCornerShape(8.dp)
-    /** 分类入口卡（14dp 档，备用） */
-    val categoryCard: Shape = RoundedCornerShape(14.dp)
-    /** 知识库的 20dp 圆角矩形 chip（备用，当前保留胶囊形） */
-    val chip20: Shape = RoundedCornerShape(20.dp)
+    /** 分类入口卡（16dp 档，备用） */
+    val categoryCard: Shape = RoundedCornerShape(16.dp)
+    /** 知识库的 16dp 圆角矩形 chip（备用，当前保留胶囊形） */
+    val chip20: Shape = RoundedCornerShape(16.dp)
 }
 
 /**
@@ -459,7 +460,7 @@ object JmSpace {
      * 相当于把原来 20dp 的空白带吞掉大半；**底部导航胶囊不参与**（自有 12dp 浮动边距）。
      * 8dp 是 Material 的基准网格值，卡片贴边不至于压到屏幕圆角。
      */
-    val pageEdge = 8.dp
+    val pageEdge = 12.dp
     val barH = 40.dp      // 分类行 / 面板行高
     val searchH = 48.dp   // 搜索栏总高
     val chipH = 32.dp     // chip 高
@@ -523,7 +524,7 @@ private val JmTypography = Typography(
     ),
     titleSmall = TextStyle(
         fontWeight = FontWeight.W600,
-        fontSize = 15.sp,
+        fontSize = 16.sp,
         lineHeight = 22.sp,
         letterSpacing = 0.1.sp
     ),
@@ -542,9 +543,9 @@ private val JmTypography = Typography(
     ),
     bodySmall = TextStyle(
         fontWeight = FontWeight.W400,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.4.sp
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.25.sp
     ),
     // Label：角标 / 提示 / chip 文案 / 按钮文字
     labelLarge = TextStyle(
@@ -561,9 +562,9 @@ private val JmTypography = Typography(
     ),
     labelSmall = TextStyle(
         fontWeight = FontWeight.W600,
-        fontSize = 11.sp,
-        lineHeight = 15.sp,
-        letterSpacing = 0.5.sp
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.3.sp
     )
 )
 
