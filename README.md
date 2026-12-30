@@ -1,3 +1,5 @@
+> **归档说明（2026-12-30）**：本仓库已停止维护并归档，已合并至 JM 合集（私有库 `chenxi101w/JM`）。历史代码保留可查，不再更新。
+
 # JM Lite · Android
 
 **一个 20MB 的纯原生 JM 阅读器**：Kotlin + Jetpack Compose，无 Python 运行时、无广告、无账号。
